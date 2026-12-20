@@ -1,769 +1,882 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="vellum">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Focus Flow | Maker's Workbench & Executive Co-Pilot</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="Sectioncut Tally: a calm drafting-room workbench for one cut at a time.">
+    <title>Sectioncut Tally</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='14' cy='16' r='11' fill='%23fffdf8' stroke='%23181c22' stroke-width='2'/%3E%3Cpath d='M3 16h22' stroke='%23181c22' stroke-width='2'/%3E%3Cpath d='M25 16l6-5v10z' fill='%23181c22'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
+        // Layout utilities only. Every colour maps to a semantic CSS token so all three themes stay in sync.
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['Fira Code', 'monospace']
+                        sans: ['IBM Plex Sans', 'Inter', 'system-ui', 'sans-serif'],
+                        mono: ['IBM Plex Mono', 'Fira Code', 'monospace']
                     },
                     colors: {
-                        brand: {
-                            50: '#eef2ff',
-                            100: '#e0e7ff',
-                            400: '#818cf8',
-                            500: '#6366f1',
-                            600: '#4f46e5',
-                            900: '#312e81'
-                        }
-                    },
-                    boxShadow: {
-                        'soft': '0 4px 20px -2px rgba(28, 25, 23, 0.05)',
-                        'float': '0 10px 40px -10px rgba(28, 25, 23, 0.08)'
+                        canvas: 'var(--bg-canvas)',
+                        sheet: 'var(--surface-sheet)',
+                        recessed: 'var(--surface-recessed)',
+                        highlight: 'var(--surface-highlight)',
+                        rule: 'var(--border-rule)',
+                        strong: 'var(--border-strong)',
+                        ink: 'var(--ink-primary)',
+                        ink2: 'var(--ink-secondary)',
+                        muted: 'var(--ink-muted)',
+                        blueprint: 'var(--accent-blueprint)',
+                        cut: 'var(--accent-cut)',
+                        ochre: 'var(--accent-ochre)',
+                        alert: 'var(--accent-alert)'
                     }
                 }
             }
-        }
+        };
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <link rel="stylesheet" href="css/style.css">
+    <script>
+        // Apply the saved theme before first paint to avoid a flash of the wrong sheet colour.
+        (function () {
+            try {
+                var raw = localStorage.getItem('sectioncut_tally_v1') || localStorage.getItem('focus_flow_master_v11');
+                var t = raw ? JSON.parse(raw).theme : null;
+                var map = { light: 'vellum', dark: 'blueprint', earth: 'night', fire: 'night' };
+                t = map[t] || t;
+                if (['vellum', 'blueprint', 'night'].indexOf(t) !== -1) document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { /* default theme */ }
+        })();
+    </script>
 </head>
-<body class="studio-workbench-bg h-screen overflow-hidden flex flex-col selection:bg-brand-100 selection:text-brand-900">
+<body class="h-screen overflow-hidden flex flex-col">
 
     <!-- ======================================================================
-         TOP WORKBENCH BAR (Cognitive Mode Switcher + Essential Studio Tools)
+         TITLE BLOCK (persistent header)
          ====================================================================== -->
-    <header class="px-4 sm:px-6 py-2.5 bg-white/90 backdrop-blur-md border-b border-stone-200 flex items-center justify-between gap-3 z-30 shrink-0">
-        <!-- Left: Brand & Guide -->
-        <div class="flex items-center gap-3">
-            <button onclick="toggleInstructionsModal()" aria-label="Workbench Guide" class="flex items-center gap-2 text-stone-900 font-extrabold text-base sm:text-lg tracking-tight focus:outline-none group">
-                <span class="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                    <i data-lucide="layers" class="w-4 h-4"></i>
-                </span>
-                <span class="hidden sm:inline">Focus Flow</span>
-                <i data-lucide="help-circle" class="w-3.5 h-3.5 text-stone-400 group-hover:text-brand-600 transition-colors"></i>
+    <header class="title-block shrink-0">
+        <div class="tb-cell">
+            <svg class="monogram" viewBox="0 0 32 32" aria-hidden="true">
+                <circle cx="14" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M3 16h22" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M25 16l6-5v10z" fill="currentColor"/>
+                <text x="14" y="12.6" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="6.2" font-weight="600" fill="currentColor">01</text>
+                <text x="14" y="23.4" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="6.2" font-weight="600" fill="currentColor">A</text>
+            </svg>
+            <div class="hidden md:block leading-tight">
+                <div class="wordmark">SECTIONCUT TALLY</div>
+                <div class="wordmark-sub" id="title-block-date">Sheet 01 · Field Bench</div>
+            </div>
+            <button class="btn-icon" onclick="UI.openModal('guide-modal')" aria-label="Workbench Guide" title="Workbench Guide">
+                <i data-lucide="help-circle" class="w-4 h-4"></i>
             </button>
         </div>
 
-        <!-- Center: Hard Cognitive Wall (Operator vs. Architect) -->
-        <div class="mode-switcher-pill" role="tablist" aria-label="Cognitive Mode">
-            <button onclick="enterOperatorMode()" id="mode-btn-operator" class="mode-switch-btn active-operator" role="tab">
-                <i data-lucide="play-circle" class="w-4 h-4"></i>
-                <span>Operator</span>
-                <span class="hidden md:inline text-[10px] font-medium opacity-75">• Execute</span>
-            </button>
-            <button onclick="enterArchitectMode()" id="mode-btn-architect" class="mode-switch-btn" role="tab">
-                <i data-lucide="compass" class="w-4 h-4"></i>
-                <span>Architect</span>
-                <span class="hidden md:inline text-[10px] font-medium opacity-75">• Plan &amp; Slice</span>
-            </button>
-        </div>
-
-        <!-- Right: Mental RAM Dump, Theme & Cloud Sync -->
-        <div class="flex items-center gap-1.5 relative">
-            <button onclick="toggleScratchpadModal()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="Mental RAM Dump (Alt + S)">
-                <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-600"></i>
-                <span class="hidden sm:inline">RAM Dump</span>
-            </button>
-            <button onclick="toggleThemePopover(event)" aria-label="Visual Theme" class="p-2 text-stone-600 hover:text-brand-600 hover:bg-stone-100 rounded-xl transition-colors" title="Visual Theme">
-                <i data-lucide="palette" class="w-4 h-4"></i>
-            </button>
-            <button onclick="toggleWorkspacePopover(event)" aria-label="Cloud & Backup" class="p-2 text-stone-600 hover:text-brand-600 hover:bg-stone-100 rounded-xl transition-colors" title="Cloud Sync & Backup">
-                <i data-lucide="cloud" class="w-4 h-4"></i>
-            </button>
-
-            <!-- Workspace & Cloud Sync Popover -->
-            <div id="workspace-popover" class="hidden absolute right-0 top-12 w-72 bg-white rounded-2xl shadow-2xl border border-stone-200 p-4 z-50 space-y-3 font-sans-ui">
-                <div class="flex items-center justify-between border-b border-stone-100 pb-2">
-                    <span class="text-xs font-bold text-stone-800 flex items-center gap-1.5"><i data-lucide="hard-drive" class="w-3.5 h-3.5 text-brand-600"></i> Workspace &amp; Cloud</span>
-                    <button onclick="closeWorkspacePopover()" class="text-stone-400 hover:text-stone-600 p-0.5"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-                </div>
-                <button onclick="manualCloudSave()" id="btn-manual-save" class="w-full py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-500 transition-all flex items-center justify-center gap-1.5 shadow-xs">
-                    <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Save State to Cloud
+        <div class="tb-cell tb-center">
+            <div class="mode-toggle" role="tablist" aria-label="Cognitive mode">
+                <button class="mode-btn is-active" id="mode-btn-operator" role="tab" onclick="enterOperatorMode()" title="Operator (Alt+1)">
+                    Operator <span class="mode-sub">Execute</span>
                 </button>
-                <div class="flex gap-2">
-                    <button onclick="exportDataJSON()" class="flex-1 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-stone-700 text-xs font-bold hover:text-brand-600 flex items-center justify-center gap-1">
-                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Backup JSON
-                    </button>
-                    <input type="file" id="import-file-input" accept=".json" onchange="importDataJSON(event)" class="hidden">
-                    <button onclick="document.getElementById('import-file-input').click()" class="flex-1 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-stone-700 text-xs font-bold hover:text-brand-600 flex items-center justify-center gap-1">
-                        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Restore
-                    </button>
+                <button class="mode-btn" id="mode-btn-architect" role="tab" onclick="enterArchitectMode()" title="Architect (Alt+2)">
+                    Architect <span class="mode-sub">Plan &amp; Slice</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="tb-cell relative">
+            <button class="btn-icon" onclick="openScratchSheet()" aria-label="Scratch Sheet (Alt+S)" title="Scratch Sheet (Alt+S)">
+                <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+                <span id="scratch-badge" class="badge-count hidden">0</span>
+            </button>
+            <button class="btn-icon" data-popover-trigger onclick="UI.togglePopover('theme-popover', event)" aria-label="Theme" title="Theme">
+                <i data-lucide="swatch-book" class="w-4 h-4"></i>
+            </button>
+            <button class="btn-icon" data-popover-trigger onclick="UI.togglePopover('cloud-popover', event)" aria-label="Local and Cloud" title="Local &amp; Cloud">
+                <i data-lucide="hard-drive" class="w-4 h-4"></i>
+                <span id="sync-dot" class="sync-dot"></span>
+            </button>
+
+            <!-- Theme popover -->
+            <div id="theme-popover" class="popover hidden" style="right: 8px; top: 52px;">
+                <div class="popover-head">
+                    <span class="label-mono">Drafting Theme</span>
+                    <button class="btn-icon" style="width:24px;height:24px" onclick="UI.closePopovers()" aria-label="Close"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
                 </div>
-                <div id="auth-status-container" class="pt-1 border-t border-stone-100"></div>
+                <div id="theme-options" class="space-y-2"></div>
+            </div>
+
+            <!-- Local & Cloud drawer -->
+            <div id="cloud-popover" class="popover hidden" style="right: 8px; top: 52px; width: 320px;">
+                <div class="popover-head">
+                    <span class="label-mono">Local &amp; Cloud</span>
+                    <button class="btn-icon" style="width:24px;height:24px" onclick="UI.closePopovers()" aria-label="Close"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <div id="cloud-status" class="space-y-2"></div>
+                <div class="rule-t mt-3 pt-3 space-y-2">
+                    <div class="label-mono">Backup</div>
+                    <div class="flex gap-2">
+                        <button class="btn btn-sm flex-1" onclick="exportDataJSON()"><i data-lucide="download" class="w-3.5 h-3.5"></i> Export JSON</button>
+                        <input type="file" id="import-file-input" accept=".json,application/json" onchange="importDataJSON(event)" class="hidden">
+                        <button class="btn btn-sm flex-1" onclick="document.getElementById('import-file-input').click()"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Import JSON</button>
+                    </div>
+                    <p class="text-[11px] text-muted">Import accepts Sectioncut Tally backups and legacy v11 backups.</p>
+                </div>
+                <div class="rule-t mt-3 pt-3">
+                    <div class="flex items-center justify-between">
+                        <span class="label-mono">Local footprint</span>
+                        <span id="storage-footprint" class="mono text-xs text-ink2">0 KB</span>
+                    </div>
+                    <div class="progress-rule mt-2"><div id="storage-footprint-bar" class="progress-fill" style="width:0%"></div></div>
+                </div>
             </div>
         </div>
     </header>
 
     <!-- ======================================================================
-         MODE 1: OPERATOR VIEW (Re-Entry GPS + Curated Queue + Deep Focus)
+         MODE 1: OPERATOR VIEW
          ====================================================================== -->
-    <main id="view-focus-container" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-24 z-10 scroll-smooth">
+    <main id="view-operator" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-24">
         <div class="max-w-3xl mx-auto space-y-6">
 
-            <!-- 1. STUDIO GPS RE-ENTRY CARD ("Where You Are in the Plan") -->
-            <section id="studio-gps-card" class="gps-card">
-                <!-- Band A: Horizon & Phase Stepper -->
-                <div class="gps-horizon-band space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div class="min-w-0 space-y-0.5">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span id="gps-slot-badge" class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">Headliner Project</span>
-                                <span id="gps-time-invested" class="text-[11px] font-mono-code text-stone-500 font-semibold">00:00:00 invested</span>
-                                <span id="gps-deadline-badge" class="text-[11px] font-mono-code text-stone-400"></span>
+            <!-- Sheet GPS card -->
+            <section id="gps-card" class="sheet gps-card">
+                <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+
+                <!-- Band A: Sheet Horizon & Phase Rail -->
+                <div class="gps-band">
+                    <div class="band-label label-mono"><span class="band-letter">A</span> Sheet Horizon</div>
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap" id="gps-slot-row"></div>
+                            <h1 id="gps-title" class="gps-title truncate">—</h1>
+                            <p id="gps-goal" class="text-sm text-ink2 truncate"></p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <div class="text-right mr-1">
+                                <div class="label-mono">Tallied</div>
+                                <div id="gps-time" class="mono text-sm text-ink">00:00:00</div>
                             </div>
-                            <h1 id="gps-project-title" class="text-xl sm:text-2xl font-black text-stone-900 tracking-tight truncate">Core Production Module</h1>
-                            <p id="gps-project-goal" class="text-xs text-stone-600 font-medium truncate">Ship production ready client build with single-task workflows</p>
-                        </div>
-
-                        <div class="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
-                            <button onclick="openProjectSettingsModal()" class="p-2 bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 rounded-xl text-xs font-bold transition-colors" title="Edit Project Goal, Deadline & Notes">
-                                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-                            </button>
-                            <button onclick="enterArchitectMode('map')" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-brand-700 border border-indigo-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5">
-                                <i data-lucide="compass" class="w-3.5 h-3.5"></i>
-                                <span>Open Map</span>
-                            </button>
+                            <button class="btn-icon" onclick="openProjectSettingsModal()" title="Sheet settings: title, North Star, target date" aria-label="Sheet settings"><i data-lucide="settings-2" class="w-4 h-4"></i></button>
+                            <button class="btn btn-sm" onclick="enterArchitectMode('board')"><i data-lucide="layout-panel-left" class="w-3.5 h-3.5"></i> Board</button>
                         </div>
                     </div>
-
-                    <!-- Phase Progress Bar & Stepper Track -->
-                    <div class="space-y-1.5 pt-1">
-                        <div class="flex items-center justify-between text-[11px] font-bold">
-                            <span id="gps-phase-label" class="text-stone-700">Current Track: Direct Execution</span>
-                            <span id="gps-phase-pct" class="font-mono-code text-brand-600">0% complete</span>
+                    <div class="mt-3 space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                            <span id="gps-track-label" class="text-ink2 truncate"></span>
+                            <span id="gps-pct" class="mono text-muted shrink-0">0%</span>
                         </div>
-                        <div class="w-full h-2 bg-stone-200/70 rounded-full overflow-hidden">
-                            <div id="gps-phase-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
-                        </div>
-                        <div id="gps-phase-stepper" class="phase-track-rail pt-1"></div>
+                        <div class="progress-rule"><div id="gps-bar" class="progress-fill" style="width:0%"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
+                        <div id="gps-phase-rail" class="phase-rail"></div>
+                        <div id="gps-track-chips" class="flex flex-wrap gap-1.5"></div>
                     </div>
                 </div>
 
-                <!-- Band B: Warm Re-Entry Anchor (Auto-Telemetry + Manual Bookmark) -->
-                <div id="gps-anchor-band" class="gps-anchor-band">
-                    <div id="resumption-banner-mount"></div>
+                <!-- Band B: Anchor Strip -->
+                <div class="gps-band anchor-band">
+                    <div class="band-label label-mono"><span class="band-letter">B</span> Anchor</div>
+                    <div id="gps-anchor"></div>
                 </div>
 
-                <!-- Band C: Curated "On Deck" Queue (Max 3 Slices) -->
-                <div class="gps-ondeck-band space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-                            <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-500"></i>
-                            On Deck Queue <span id="gps-ondeck-count" class="text-stone-400 font-mono-code font-normal">(0/3)</span>
-                        </span>
-                        <button onclick="enterArchitectMode('map')" class="text-[11px] font-bold text-brand-600 hover:underline flex items-center gap-1">
-                            <span>Curate in Map</span>
-                            <i data-lucide="arrow-right" class="w-3 h-3"></i>
-                        </button>
+                <!-- Band C: Front Rail -->
+                <div class="gps-band">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="band-label label-mono" style="margin-bottom:0"><span class="band-letter">C</span> Front Rail <span id="rail-count" class="mono">0/3</span></div>
+                        <button class="btn btn-ghost btn-sm" onclick="enterArchitectMode('board')">Curate on the board <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
                     </div>
-                    <div id="gps-ondeck-list" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+                    <div id="front-rail" class="front-rail"></div>
                 </div>
             </section>
 
-            <!-- 2. SINGLE-TASK EXECUTION STAGE -->
-            <section class="relative bg-white rounded-[2rem] shadow-float border border-stone-200/90 p-5 sm:p-8 overflow-hidden flex flex-col items-center" id="active-task-stage">
-                <div class="relative z-10 w-full flex flex-col items-center">
-
-                    <!-- Active Slice Header & Utility Controls -->
-                    <div class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <span id="active-task-readiness-badge" class="readiness-badge readiness-slice shrink-0">⚡ Ready Slice</span>
-                            <h2 class="text-lg sm:text-xl font-extrabold text-stone-900 truncate" id="active-task-title">Select a slice to begin</h2>
+            <!-- Active Drafting Stage -->
+            <section id="drafting-stage" class="sheet stage-card">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span id="stage-tag" class="tag tag-slice">⚡ Ready Cut</span>
+                            <span id="stage-track" class="label-mono truncate"></span>
                         </div>
-
-                        <div class="flex items-center gap-1.5 shrink-0 relative">
-                            <!-- Compact Living Companion Pill -->
-                            <button onclick="toggleCompanionPopover(event)" id="compact-companion-trigger" class="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200/80 text-stone-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="Focus Companion">
-                                <span id="main-mascot-mount" class="w-5 h-5 flex items-center justify-center mascot-mount-box">🐾</span>
-                                <span class="hidden md:inline text-[11px]" id="compact-companion-name">Companion</span>
-                            </button>
-
-                            <button onclick="openZenView()" class="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1">
-                                <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-400"></i>
-                                <span>Zen</span>
-                            </button>
-
-                            <button onclick="toggleBloomPopover()" class="p-2 bg-stone-100 hover:bg-stone-200/80 text-emerald-600 rounded-xl transition-colors" title="Breathing Bloom">
-                                <i data-lucide="sun" class="w-4 h-4"></i>
-                            </button>
-                            <div id="bloom-popover" class="absolute right-10 top-10 w-56 bg-white p-3.5 rounded-2xl shadow-xl border border-stone-200 hidden z-50 space-y-2">
-                                <div class="flex justify-between items-center text-xs font-bold text-stone-700">
-                                    <span>Breathing Bloom</span>
-                                    <span id="bloom-val-label" class="text-emerald-600">60%</span>
-                                </div>
-                                <input type="range" id="bloom-slider" min="10" max="100" value="60" oninput="updateBloomOpacity(this.value)" class="w-full accent-emerald-500 cursor-pointer">
+                        <h2 id="stage-title" class="stage-title">Select a cut to begin</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0 relative">
+                        <button class="btn btn-sm" onclick="openNightStudio()" title="Night Studio deep focus room"><i data-lucide="moon-star" class="w-3.5 h-3.5"></i> Night Studio</button>
+                        <button class="btn-icon" data-popover-trigger onclick="UI.togglePopover('audio-popover', event)" aria-label="Audio" title="Audio cues">
+                            <i data-lucide="volume-2" class="w-4 h-4" id="audio-icon"></i>
+                        </button>
+                        <div id="audio-popover" class="popover hidden" style="right: 0; top: 40px;">
+                            <div class="popover-head">
+                                <span class="label-mono">Audio Cues</span>
+                                <button class="btn btn-sm" id="audio-mute-btn" onclick="toggleMuteAudio()">Mute</button>
                             </div>
-
-                            <button onclick="toggleAudioPopover()" id="btn-audio-popover-trigger" class="p-2 bg-stone-100 hover:bg-stone-200/80 text-brand-600 rounded-xl transition-colors" title="Audio Cue">
-                                <i data-lucide="volume-2" class="w-4 h-4" id="audio-icon-display"></i>
-                            </button>
-                            <div id="audio-popover" class="absolute right-0 top-10 w-72 bg-white p-4 rounded-2xl shadow-xl border border-stone-200 hidden z-50 space-y-3">
-                                <div class="flex items-center justify-between pb-2 border-b border-stone-100">
-                                    <span class="text-xs font-bold text-stone-800">Audio Profile</span>
-                                    <button onclick="toggleMuteAudio()" id="btn-mute-toggle" class="px-2 py-0.5 bg-rose-50 text-rose-600 text-[10px] font-bold rounded">Mute</button>
+                            <div class="space-y-3">
+                                <div>
+                                    <div class="flex justify-between"><span class="label-mono">Volume</span><span id="audio-volume-label" class="mono text-xs text-ink2">70%</span></div>
+                                    <input type="range" class="range" id="audio-volume" min="0" max="100" value="70" oninput="updateVolume(this.value)">
                                 </div>
-                                <div class="space-y-1">
-                                    <div class="flex justify-between text-[10px] font-bold text-stone-500">
-                                        <span>Volume</span>
-                                        <span id="volume-label">80%</span>
+                                <div>
+                                    <span class="label-mono field-label">Cue profile</span>
+                                    <div class="seg w-full" id="audio-family-seg">
+                                        <button class="seg-btn flex-1" data-family="pencil" onclick="changeAudioFamily('pencil')">Pencil click</button>
+                                        <button class="seg-btn flex-1" data-family="woodblock" onclick="changeAudioFamily('woodblock')">Woodblock</button>
+                                        <button class="seg-btn flex-1" data-family="chime" onclick="changeAudioFamily('chime')">Studio chime</button>
                                     </div>
-                                    <input type="range" id="volume-slider" min="0" max="100" value="80" oninput="updateVolume(this.value)" class="w-full accent-brand-500 cursor-pointer">
                                 </div>
-                                <div class="space-y-1">
-                                    <label class="text-[10px] font-bold text-stone-500 block">Sound Style</label>
-                                    <select id="audio-family-select" onchange="changeAudioFamily(this.value)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-1.5 text-xs font-semibold text-stone-700 outline-none">
-                                        <option value="woodblock">Woodblock (Acoustic)</option>
-                                        <option value="pip">8-Bit Pip (Chiptune)</option>
-                                        <option value="zen">Zen Chord (Pure Sine)</option>
-                                    </select>
+                                <div class="rule-t pt-3 space-y-2">
+                                    <label class="toggle-row"><span>Time pulse while in flow</span><input type="checkbox" class="switch" id="time-pulse-toggle" onchange="updateTimePulse()"></label>
+                                    <div class="flex items-center gap-2 text-xs text-ink2">
+                                        <span>Every</span>
+                                        <select id="jitter-audio-base" class="field field-sm" style="width:auto" onchange="updateTimePulse()">
+                                            <option value="180">3 min</option>
+                                            <option value="300">5 min</option>
+                                            <option value="600">10 min</option>
+                                            <option value="900">15 min</option>
+                                        </select>
+                                        <span>±</span>
+                                        <select id="jitter-audio-window" class="field field-sm" style="width:auto" onchange="updateTimePulse()">
+                                            <option value="0">0s</option>
+                                            <option value="30">30s</option>
+                                            <option value="60">60s</option>
+                                        </select>
+                                    </div>
+                                    <p class="text-[11px] text-muted">A soft tick that makes passing time audible without a countdown.</p>
                                 </div>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Center Radial Timer + Slicer & Done Actions -->
-                    <div class="relative flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-8 w-full mb-6">
-                        <!-- Left Action: Slice It (Anti-Paralysis Valve) -->
-                        <button onclick="openTaskSlicerModal()" id="btn-slice-active-task" class="order-2 sm:order-1 px-4 py-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-xs transition-all flex sm:flex-col items-center justify-center gap-1.5 shrink-0" title="Feeling stuck? Break this task into smaller slices">
-                            <i data-lucide="scissors" class="w-5 h-5 text-amber-600"></i>
+                <div class="dial-row">
+                    <div class="dial-side order-2 sm:order-1">
+                        <button id="btn-slice" class="btn btn-ochre btn-slice" onclick="openTaskSlicerModal()" title="Break this cut into smaller Ready Cuts">
+                            <i data-lucide="scissors" class="w-5 h-5"></i>
                             <span>Slice It</span>
                         </button>
-
-                        <!-- Center Timer Dial -->
-                        <div class="relative flex items-center justify-center order-1 sm:order-2">
-                            <div class="absolute inset-0 pointer-events-none flex items-center justify-center -rotate-90">
-                                <svg class="w-64 h-64 sm:w-72 sm:h-72" viewBox="0 0 320 320">
-                                    <circle cx="160" cy="160" r="148" stroke="#e7e5e4" stroke-width="8" fill="none" class="opacity-60" />
-                                    <circle id="radial-progress-arc" cx="160" cy="160" r="148" stroke="#10b981" stroke-width="9" stroke-linecap="round" fill="none" stroke-dasharray="930" stroke-dashoffset="930" class="transition-all duration-300 ease-out" />
-                                    <circle id="radial-overtime-halo" cx="160" cy="160" r="156" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" fill="none" stroke-dasharray="980" stroke-dashoffset="980" class="opacity-0 transition-all duration-700 ease-out" />
-                                </svg>
-                            </div>
-                            <button aria-label="Toggle Timer" id="main-timer-btn" onclick="toggleTimer()" class="relative flex flex-col items-center justify-center w-64 h-64 sm:w-72 sm:h-72 rounded-full border-[8px] transition-all duration-300 timer-red-container cursor-pointer outline-none overflow-hidden">
-                                <div id="inner-bloom-layer" class="absolute inset-0 rounded-full pointer-events-none opacity-0"></div>
-                                <div class="relative z-10 flex flex-col items-center px-4">
-                                    <div class="text-[11px] font-bold uppercase tracking-widest mb-1 opacity-75" id="timer-state-text">Ready when you are</div>
-                                    <div class="text-4xl sm:text-5xl font-bold font-mono-code tracking-tighter" id="active-timer-display">00:00:00</div>
-                                    <div class="text-xs font-medium mt-2 opacity-80 flex items-center gap-1" id="active-timer-estimate">
-                                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                                        <span>Open flow</span>
-                                    </div>
-                                </div>
-                            </button>
-                        </div>
-
-                        <!-- Right Action: Done -->
-                        <button onclick="completeActiveTask()" aria-label="Complete Slice" id="btn-complete-task" class="order-3 px-5 py-3 sm:w-20 sm:h-20 rounded-2xl bg-emerald-600 text-white font-bold hover:bg-emerald-500 shadow-md flex sm:flex-col items-center justify-center gap-1.5 shrink-0 transition-all">
-                            <i data-lucide="check-circle" class="w-6 h-6"></i>
-                            <span class="text-[10px] uppercase tracking-wider">Done</span>
+                    </div>
+                    <div class="dial-wrap order-1 sm:order-2">
+                        <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+                        <button id="main-dial" class="dial" onclick="toggleTimer()" aria-label="Start or pause the clock (Space)">
+                            <svg viewBox="0 0 320 320" aria-hidden="true" data-dial-svg></svg>
+                            <span class="dial-center">
+                                <span class="dial-state" data-dial-state>Ready on the bench</span>
+                                <span class="dial-time" data-dial-time>00:00</span>
+                                <span class="dial-box" data-dial-box>Open flow</span>
+                            </span>
                         </button>
                     </div>
-
-                    <!-- 60-Second Starter Micro-Steps -->
-                    <div class="w-full bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2.5">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                                <i data-lucide="footprints" class="w-4 h-4 text-emerald-600"></i>
-                                <span>Tiny Starter Steps (Zero-Friction Ignition)</span>
-                            </div>
-                            <span class="text-[10px] text-stone-400 font-mono-code" id="microstep-summary">0/0 done</span>
-                        </div>
-                        <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold text-stone-600">
-                            <button onclick="addPresetMicroStep('Open workspace & clean canvas', 2)" class="px-2.5 py-1 bg-white hover:bg-emerald-50 border border-stone-200 rounded-lg transition-colors flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3 text-emerald-600"></i> Open file (2m)</button>
-                            <button onclick="addPresetMicroStep('Jot down 3 messy bullets', 3)" class="px-2.5 py-1 bg-white hover:bg-emerald-50 border border-stone-200 rounded-lg transition-colors flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3 text-emerald-600"></i> 3 messy bullets (3m)</button>
-                            <button onclick="addPresetMicroStep('Do one ugly rough pass', 5)" class="px-2.5 py-1 bg-white hover:bg-emerald-50 border border-stone-200 rounded-lg transition-colors flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3 text-emerald-600"></i> Ugly rough pass (5m)</button>
-                        </div>
-                        <div class="space-y-1.5" id="active-task-microsteps-list"></div>
-                        <div class="flex items-center gap-2 pt-1">
-                            <input type="text" id="custom-microstep-input" class="flex-1 bg-white border border-stone-200 rounded-xl px-3 py-1.5 text-xs placeholder-stone-400 outline-none focus:border-brand-400" placeholder="Add a tiny 2-minute physical action...">
-                            <button onclick="addCustomMicroStep()" class="px-3 py-1.5 bg-stone-800 text-white rounded-xl text-xs font-bold hover:bg-stone-700 transition-colors shrink-0">Add</button>
-                        </div>
-                    </div>
-
-                    <!-- Progressive Disclosure: Optional Notes, Readiness Type & Clock -->
-                    <div class="w-full mt-3">
-                        <button onclick="toggleTaskDetailsDrawer()" id="btn-toggle-task-details" class="w-full py-2 px-3 rounded-xl text-xs font-bold text-stone-500 hover:text-stone-800 hover:bg-stone-50 flex items-center justify-between transition-colors">
-                            <span class="flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Slice Notes, Mode &amp; Optional Clock</span>
-                            <i data-lucide="chevron-down" id="task-details-chevron" class="w-3.5 h-3.5 transition-transform"></i>
+                    <div class="dial-side order-3">
+                        <button id="btn-tally" class="btn btn-cut btn-tally" onclick="completeActiveTask()" title="Stamp this cut as done">
+                            <i data-lucide="check" class="w-5 h-5"></i>
+                            <span>Tally Done</span>
                         </button>
-                        <div id="task-details-drawer" class="hidden mt-2 bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-3">
+                    </div>
+                </div>
+
+                <!-- Tiny Starter Steps -->
+                <div class="recessed starter-steps">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="label-mono">Tiny Starter Steps · 2-minute ignition</span>
+                        <span id="steps-summary" class="mono text-xs text-muted">0/0</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 mb-2">
+                        <button class="preset-btn" onclick="addPresetMicroStep('Open the file', 2)">+ Open file</button>
+                        <button class="preset-btn" onclick="addPresetMicroStep('Jot 3 rough notes', 3)">+ 3 rough notes</button>
+                        <button class="preset-btn" onclick="addPresetMicroStep('Do 1 ugly pass', 5)">+ 1 ugly pass</button>
+                    </div>
+                    <div id="steps-list"></div>
+                    <div class="flex gap-2 mt-2">
+                        <input id="custom-step-input" class="field field-sm" placeholder="Add a tiny physical action…" maxlength="120">
+                        <button class="btn btn-sm" onclick="addCustomMicroStep()">Add</button>
+                    </div>
+                </div>
+
+                <!-- Spec Drawer -->
+                <div class="mt-2">
+                    <button id="spec-toggle" class="drawer-toggle" aria-expanded="false" onclick="toggleSpecDrawer()">
+                        <span class="flex items-center gap-2"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Spec · notes, readiness, box &amp; date</span>
+                        <i data-lucide="chevron-down" class="chev w-3.5 h-3.5"></i>
+                    </button>
+                    <div id="spec-drawer" class="hidden recessed p-3 space-y-3">
+                        <div>
+                            <label class="label-mono field-label" for="spec-notes">Acceptance notes</label>
+                            <textarea id="spec-notes" rows="2" class="field" placeholder="What does done look like for this one cut?"></textarea>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Slice Notes &amp; Acceptance Check</label>
-                                <textarea id="active-task-notes" rows="2" class="w-full bg-white border border-stone-200 rounded-xl p-2.5 text-xs text-stone-700 outline-none focus:border-brand-400 resize-none" placeholder="What does 'done' look like for this single slice?"></textarea>
+                                <label class="label-mono field-label" for="spec-readiness">Readiness</label>
+                                <select id="spec-readiness" class="field" onchange="changeActiveTaskReadiness(this.value)">
+                                    <option value="slice">⚡ Ready Cut</option>
+                                    <option value="spike">🔍 20m Spike</option>
+                                    <option value="boulder">🐘 Boulder</option>
+                                </select>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Readiness Type</label>
-                                    <select id="active-task-readiness-select" onchange="changeActiveTaskReadiness(this.value)" class="w-full bg-white border border-stone-200 rounded-xl p-2 text-xs font-bold text-stone-700 outline-none">
-                                        <option value="slice">⚡ Ready Slice</option>
-                                        <option value="spike">🔍 20m Research Spike</option>
-                                        <option value="boulder">🐘 Needs Slicing</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Optional Clock (Mins)</label>
-                                    <input type="number" id="active-task-est-mins" min="0" max="999" onchange="handleActiveTaskEstimateChange(this.value)" class="w-full bg-white border border-stone-200 rounded-xl p-2 text-xs text-stone-700 outline-none font-mono-code" placeholder="0 = Open flow">
-                                </div>
-                                <div>
-                                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Target Date</label>
-                                    <input type="date" id="active-task-deadline" class="w-full bg-white border border-stone-200 rounded-xl p-2 text-xs text-stone-600 outline-none">
-                                </div>
+                            <div>
+                                <label class="label-mono field-label" for="spec-box">Optional box (min)</label>
+                                <input id="spec-box" type="number" min="0" max="999" class="field mono" placeholder="Open flow" onchange="handleActiveTaskEstimateChange(this.value)">
+                            </div>
+                            <div>
+                                <label class="label-mono field-label" for="spec-date">Optional target date</label>
+                                <input id="spec-date" type="date" class="field mono">
                             </div>
                         </div>
                     </div>
-
                 </div>
             </section>
 
-            <!-- 3. CURRENT TRACK SLICES (Filtered strictly to active leaf track) -->
-            <section id="project-tasks-section" class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-soft space-y-3">
-                <div id="tasks-header-wrapper" class="flex items-center justify-between">
-                    <h3 class="text-sm font-extrabold text-stone-800 flex items-center gap-2" id="tasks-section-title">
-                        <i data-lucide="list-checks" class="w-4 h-4 text-emerald-600"></i> Current Track Slices
-                    </h3>
-                    <span class="text-xs font-semibold text-stone-500 bg-stone-100 px-2.5 py-0.5 rounded-full" id="task-progress-text">0/0 Done</span>
+            <!-- Current Track Sheet -->
+            <section id="track-sheet" class="sheet p-4 sm:p-5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="label-mono">Current Track</div>
+                        <h3 id="track-title" class="text-sm font-semibold text-ink truncate">—</h3>
+                    </div>
+                    <span id="track-progress" class="mono text-xs text-muted">0/0 tallied</span>
                 </div>
-
-                <div id="container-milestone-hub" class="space-y-3 hidden"></div>
-                <div class="space-y-2" id="task-list-container"></div>
-
-                <!-- Frictionless Quick-Add (No mandatory time estimate!) -->
-                <div id="add-task-container" class="pt-1 flex flex-col sm:flex-row items-center gap-2">
-                    <input type="text" id="new-task-title-input" class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-xs text-stone-800 placeholder-stone-400 outline-none focus:bg-white focus:border-brand-400 w-full" placeholder="Add a concrete slice to this track... (Press Enter)">
-                    <div class="flex items-center gap-1.5 w-full sm:w-auto justify-end">
-                        <select id="new-task-type-input" class="bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-2 text-xs font-bold text-stone-700 outline-none">
-                            <option value="slice">⚡ Slice</option>
-                            <option value="spike">🔍 20m Spike</option>
+                <div id="track-list" class="space-y-2"></div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="quick-add-input" class="field" placeholder="Add a cut to this track…" maxlength="200">
+                    <div class="flex gap-2">
+                        <select id="quick-add-type" class="field" style="width:auto" aria-label="Readiness">
+                            <option value="slice">⚡ Ready</option>
+                            <option value="spike">🔍 Spike</option>
                             <option value="boulder">🐘 Boulder</option>
                         </select>
-                        <input type="number" id="new-task-est-input" class="hidden" placeholder="min" min="0" max="999">
-                        <button onclick="handleAddTask()" class="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors">Add</button>
+                        <button class="btn btn-ink" onclick="handleAddTask()">Add</button>
                     </div>
                 </div>
-
-                <div id="completed-tasks-wrapper" class="pt-2 border-t border-stone-100 hidden">
-                    <button onclick="toggleCompletedTasksDrawer()" id="btn-completed-toggle" class="w-full py-2 px-3 bg-stone-50 hover:bg-stone-100 rounded-xl text-xs font-bold text-stone-500 flex items-center justify-between transition-colors">
-                        <span class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i><span id="completed-tasks-count-label">Completed Slices (0)</span></span>
-                        <i data-lucide="chevron-down" id="completed-tasks-chevron" class="w-3.5 h-3.5 text-stone-400 transition-transform duration-200"></i>
+                <div id="track-done-wrap" class="hidden rule-t pt-2">
+                    <button id="track-done-toggle" class="drawer-toggle" aria-expanded="false" onclick="toggleCompletedTasksDrawer()">
+                        <span id="track-done-label">Tallied cuts (0)</span>
+                        <i data-lucide="chevron-down" class="chev w-3.5 h-3.5"></i>
                     </button>
-                    <div id="completed-tasks-container" class="mt-2 space-y-2 hidden"></div>
+                    <div id="track-done-list" class="space-y-1.5 hidden"></div>
                 </div>
             </section>
-
         </div>
     </main>
 
     <!-- ======================================================================
-         MODE 2: ARCHITECT SHELL (Map Slicer + Project Vault + Horizons + Logs)
+         MODE 2: ARCHITECT SHELL
          ====================================================================== -->
-    <div id="architect-shell" class="flex-1 flex flex-col h-full overflow-hidden hidden">
-        <!-- Architect Sub-Navigation Bar -->
-        <nav class="px-4 sm:px-6 py-2 bg-stone-100/90 border-b border-stone-200 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
-            <div class="flex items-center gap-1.5">
-                <button onclick="switchView('map')" id="arch-nav-map" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-brand-600 shadow-2xs border border-stone-200 flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="compass" class="w-3.5 h-3.5"></i> Interactive Map &amp; Slicer
-                </button>
-                <button onclick="switchView('vault')" id="arch-nav-vault" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-white/70 flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Project Vault (1+1)
-                </button>
-                <button onclick="switchView('calendar')" id="arch-nav-calendar" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-white/70 flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Horizons
-                </button>
-                <button onclick="switchView('progress')" id="arch-nav-progress" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-white/70 flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="trending-up" class="w-3.5 h-3.5"></i> Progression
-                </button>
-                <button onclick="switchView('analytics')" id="arch-nav-analytics" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-white/70 flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="bar-chart-2" class="w-3.5 h-3.5"></i> Retrospective
-                </button>
+    <div id="view-architect" class="flex-1 flex flex-col overflow-hidden hidden">
+        <nav class="arch-nav shrink-0">
+            <div class="arch-tabs" role="tablist">
+                <button class="arch-tab" id="arch-tab-board" onclick="switchView('board')"><span class="tab-num">01</span> Sectioncut Board</button>
+                <button class="arch-tab" id="arch-tab-vault" onclick="switchView('vault')"><span class="tab-num">02</span> Flat File Vault</button>
+                <button class="arch-tab" id="arch-tab-horizons" onclick="switchView('horizons')"><span class="tab-num">03</span> Horizons</button>
+                <button class="arch-tab" id="arch-tab-ledger" onclick="switchView('ledger')"><span class="tab-num">04</span> Tally Ledger</button>
             </div>
-            <button onclick="BlueprintEngine.openModal()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-brand-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
-                <i data-lucide="file-up" class="w-3.5 h-3.5"></i> Import Blueprint
-            </button>
+            <button class="btn btn-sm shrink-0" onclick="BlueprintEngine.openModal()"><i data-lucide="file-input" class="w-3.5 h-3.5"></i> Import Blueprint</button>
         </nav>
 
-        <!-- ARCHITECT VIEW A: INTERACTIVE PROJECT MAP & SLICER -->
-        <main id="view-map-container" class="flex-1 flex flex-col h-full overflow-hidden bg-[#0b1120] text-[#f8fafc] hidden font-sans-ui">
-            <header id="map-header-bar" class="bg-[#131c31] border-b border-[#263554] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 text-[#f8fafc] h-14">
-                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <span class="text-sm font-extrabold text-[#38bdf8] tracking-tight flex items-center gap-1.5 shrink-0">
-                        <i data-lucide="compass" class="w-4 h-4 text-[#38bdf8]"></i> WBS Board
-                    </span>
-                    <select id="map-project-select" onchange="TreeScopeEngine.switchProject(this.value)" class="bg-[#0b1120] text-[#f8fafc] border border-[#263554] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer outline-none focus:border-[#38bdf8] max-w-[160px] sm:max-w-[230px] truncate"></select>
-                    <button onclick="TreeScopeEngine.promptAddSubProject()" class="px-2.5 py-1 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Add Phase</span>
-                    </button>
-                    <div class="relative group shrink-0">
-                        <button id="map-goal-btn" class="px-2.5 py-1 bg-[#1e293b] hover:bg-[#334155] text-[#38bdf8] border border-[#263554] rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer">
-                            <i data-lucide="target" class="w-3.5 h-3.5 text-[#38bdf8]"></i>
-                            <span class="hidden md:inline">North Star</span>
-                        </button>
-                        <div id="map-goal-tooltip" class="absolute left-0 top-full mt-2 z-50 w-72 sm:w-80 p-3 bg-[#0f172a] border border-[#38bdf8]/40 rounded-xl shadow-2xl text-xs text-slate-200 hidden group-hover:block pointer-events-none">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#38bdf8] font-mono-code mb-1">North Star Goal</div>
-                            <p id="map-goal-tooltip-text" class="text-xs text-slate-200 font-medium leading-relaxed">No North Star Goal defined.</p>
-                        </div>
+        <!-- 01 Sectioncut Board -->
+        <main id="view-board-container" class="flex-1 flex flex-col overflow-hidden hidden">
+            <div class="board-bar shrink-0">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                    <select id="board-project-select" class="field field-sm" style="max-width:220px" onchange="TreeScopeEngine.switchProject(this.value)" aria-label="Root sheet"></select>
+                    <div class="flex items-center gap-1.5">
+                        <input id="board-add-phase-input" class="field field-sm" style="width:170px" placeholder="+ Add phase…" maxlength="80">
+                        <button class="btn btn-sm" onclick="TreeScopeEngine.addPhaseFromBar()">Add</button>
                     </div>
+                    <button id="board-goal-btn" class="btn btn-ghost btn-sm" onclick="TreeScopeEngine.toggleGoal()"><i data-lucide="compass" class="w-3.5 h-3.5"></i> North Star</button>
                 </div>
-
-                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <span id="map-ondeck-pill" class="px-2.5 py-1 bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-lg text-[11px] font-mono-code font-bold hidden sm:inline-flex items-center gap-1">
-                        ⭐ On Deck: 0/3
-                    </span>
-                    <button id="map-toggle-fit-btn" onclick="TreeScopeEngine.toggleFitScreen()" class="px-2.5 py-1 bg-[#182236] text-[#38bdf8] border border-[#38bdf8] rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer" title="Toggle Fit to Screen">
-                        <span id="map-fit-dot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
-                        <span class="hidden lg:inline">Fit</span>
-                    </button>
-                    <button onclick="TreeScopeEngine.autoStackColumns()" class="px-2.5 py-1 bg-[#131c31] hover:bg-[#1e2d4a] text-[#94a3b8] hover:text-[#f8fafc] border border-[#263554] rounded-lg text-xs font-bold transition-all cursor-pointer" title="Auto-Stack Columns">⊞</button>
-                    <button onclick="TreeScopeEngine.resetLayout()" class="px-2.5 py-1 bg-[#131c31] hover:bg-[#1e2d4a] text-[#94a3b8] hover:text-[#f8fafc] border border-[#263554] rounded-lg text-xs font-bold transition-all cursor-pointer" title="Separate All Columns">⎌</button>
-                    <select id="map-depth-select" onchange="TreeScopeEngine.applyDepthFilter(this.value)" class="bg-[#0b1120] text-[#38bdf8] border border-[#263554] px-2 py-1 rounded-lg text-xs font-bold cursor-pointer outline-none max-w-[120px] sm:max-w-none">
-                        <option value="1">L1: Phases Only</option>
-                        <option value="2">L2: + Tracks</option>
-                        <option value="3" selected>L3: + Slices</option>
-                        <option value="4">L4: + Micro-steps</option>
-                        <option value="all">Expand All</option>
-                        <option value="collapse">Collapse All</option>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span id="board-rail-pill" class="tag tag-quiet">★ Rail 0/3</span>
+                    <button id="board-fit-btn" class="btn btn-sm" onclick="TreeScopeEngine.toggleFitScreen()" title="Fit columns to screen or scroll">Fit</button>
+                    <button class="btn btn-sm" onclick="TreeScopeEngine.autoStackColumns()" title="Stack columns in pairs">⊞ Stack</button>
+                    <button class="btn btn-sm" onclick="TreeScopeEngine.resetLayout()" title="One column per phase">⎌ Separate</button>
+                    <select id="board-depth-select" class="field field-sm" style="width:auto" onchange="TreeScopeEngine.applyDepthFilter(this.value)" aria-label="Depth">
+                        <option value="1">L1 · Phases</option>
+                        <option value="2">L2 · + Tracks</option>
+                        <option value="3" selected>L3 · + Cuts</option>
+                        <option value="4">L4 · + Micro-steps</option>
                     </select>
-                    <button id="map-fullscreen-btn" onclick="TreeScopeEngine.toggleFullscreen()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer">
-                        <i data-lucide="maximize-2" class="w-3.5 h-3.5" id="map-fullscreen-icon"></i>
-                        <span id="map-fullscreen-label" class="hidden md:inline">Fullscreen</span>
+                    <button class="btn btn-sm" onclick="TreeScopeEngine.toggleFullscreen()" title="Fullscreen board (Esc to exit)"><i id="board-fs-icon" data-lucide="maximize-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+            </div>
+            <div id="board-goal-panel" class="hidden px-4 py-2 rule-b text-sm text-ink2" style="background: var(--surface-highlight)"></div>
+            <div id="board-stage" class="flex-1 overflow-hidden p-4 relative"></div>
+        </main>
+
+        <!-- 02 Flat File Vault -->
+        <main id="view-vault-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+            <div class="max-w-4xl mx-auto space-y-5">
+                <div class="view-head">
+                    <div>
+                        <div class="label-mono">02 · Flat File Vault</div>
+                        <h1 class="view-title">Two sheets on the bench. Everything else is filed.</h1>
+                        <p class="view-sub">Slot 1 holds deep work, slot 2 a lighter maintenance or habit sheet. Parked sheets wait safely in the Flat File.</p>
+                    </div>
+                    <button class="text-left" onclick="openSprintReviewModal()" title="30-day cycle checkpoint">
+                        <div class="flex items-center justify-between gap-4"><span id="cycle-label" class="label-mono">Cycle day 1 / 30</span><span id="cycle-left" class="mono text-xs text-blueprint">30d left</span></div>
+                        <div class="cycle-bar"><div id="cycle-fill" class="cycle-fill" style="width:3%"></div></div>
                     </button>
                 </div>
-            </header>
-            <div id="map-visualizer-stage" class="flex-1 overflow-hidden p-3.5 relative"></div>
-        </main>
 
-        <!-- ARCHITECT VIEW B: PROJECT VAULT (1 Headliner + 1 Co-Pilot + Parking Lot) -->
-        <main id="view-vault-container" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 hidden font-sans-ui">
-            <div class="max-w-4xl mx-auto space-y-6">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 class="text-xl sm:text-2xl font-black text-stone-900 tracking-tight">Project Vault &amp; Focus Guardrails</h1>
-                        <p class="text-xs text-stone-500 mt-0.5">To prevent scattered attention, only <strong>1 Headliner</strong> and <strong>1 Co-Pilot</strong> can be active at a time.</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <div id="sprint-cycle-container" onclick="openSprintReviewModal()" class="px-3.5 py-2 bg-white border border-stone-200 hover:border-brand-400 rounded-xl cursor-pointer transition-colors">
-                            <div class="flex items-center justify-between gap-3 text-[11px] font-bold text-stone-800">
-                                <span id="sprint-cycle-label">Cycle: Day 1 of 30</span>
-                                <span id="sprint-days-remaining" class="text-[10px] text-brand-600 font-mono-code">30d left</span>
-                            </div>
-                            <div class="w-32 h-1.5 bg-stone-200 rounded-full mt-1 overflow-hidden">
-                                <div id="sprint-cycle-bar" class="h-full bg-brand-600 rounded-full" style="width: 3.3%"></div>
-                            </div>
-                        </div>
-                        <button onclick="createNewProject()" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-bold text-xs shadow-sm flex items-center gap-1.5">
-                            <i data-lucide="plus" class="w-4 h-4"></i> New Project
-                        </button>
-                    </div>
+                <div class="sheet p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
+                    <span class="label-mono shrink-0">New sheet</span>
+                    <input id="new-sheet-input" class="field" placeholder="Title of a new root sheet…" maxlength="100">
+                    <button class="btn btn-ink shrink-0" onclick="createNewProject()"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create sheet</button>
                 </div>
 
-                <!-- Active Slots: 1 Headliner + 1 Co-Pilot -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="bg-white rounded-3xl p-5 border-2 border-emerald-500/40 shadow-soft space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">Slot 1 • Deep Work Headliner</span>
-                            <span class="text-[11px] text-stone-400 font-semibold">Primary Focus</span>
-                        </div>
-                        <div id="vault-headliner-slot"></div>
-                    </div>
-
-                    <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-soft space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-[10px] font-extrabold uppercase tracking-wider">Slot 2 • Daily Co-Pilot (Optional)</span>
-                            <span class="text-[11px] text-stone-400 font-semibold">Maintenance / Habit</span>
-                        </div>
-                        <div id="vault-copilot-slot"></div>
-                    </div>
+                    <section class="sheet slot-card headliner">
+                        <div class="flex items-center justify-between mb-3"><span class="slot-badge">Slot 1 · Headliner Sheet</span><span class="label-mono">Deep work</span></div>
+                        <div id="vault-headliner"></div>
+                    </section>
+                    <section class="sheet slot-card copilot">
+                        <div class="flex items-center justify-between mb-3"><span class="slot-badge copilot">Slot 2 · Co-Pilot Sheet</span><span class="label-mono">Optional</span></div>
+                        <div id="vault-copilot"></div>
+                    </section>
                 </div>
 
-                <!-- Parking Lot (Zero-Shame Vault) -->
-                <div class="bg-white rounded-3xl p-5 border border-stone-200/90 shadow-soft space-y-3">
-                    <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                        <h3 class="text-sm font-extrabold text-stone-800 flex items-center gap-2">
-                            <i data-lucide="archive" class="w-4 h-4 text-amber-600"></i> Parked Ideas &amp; Future Projects (<span id="vault-parked-count">0</span>)
-                        </h3>
-                        <span class="text-[11px] text-stone-400">Safe storage — swap into Headliner whenever a project finishes</span>
+                <section class="sheet p-4">
+                    <div class="flex items-center justify-between rule-b pb-2 mb-1">
+                        <span class="label-mono"><i data-lucide="archive" class="w-3.5 h-3.5 inline -mt-0.5"></i> Flat File · parked sheets (<span id="vault-parked-count">0</span>)</span>
                     </div>
-                    <div id="vault-parking-list" class="space-y-2"></div>
-                </div>
+                    <div id="vault-parked"></div>
+                </section>
 
-                <!-- Completed Archive -->
-                <div class="bg-white rounded-3xl p-5 border border-stone-200/90 shadow-soft space-y-3">
-                    <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                        <h3 class="text-sm font-extrabold text-stone-800 flex items-center gap-2">
-                            <i data-lucide="award" class="w-4 h-4 text-emerald-600"></i> Completed Trophy Shelf (<span id="vault-completed-count">0</span>)
-                        </h3>
+                <section class="sheet p-4">
+                    <div class="flex items-center justify-between rule-b pb-2 mb-1">
+                        <span class="label-mono"><i data-lucide="stamp" class="w-3.5 h-3.5 inline -mt-0.5"></i> As-Built Archive (<span id="vault-done-count">0</span>)</span>
                     </div>
-                    <div id="vault-completed-list" class="space-y-2"></div>
-                </div>
+                    <div id="vault-done"></div>
+                </section>
             </div>
         </main>
 
-        <!-- ARCHITECT VIEW C: CALENDAR HORIZONS -->
-        <main id="view-calendar-container" class="flex-1 flex flex-col h-full overflow-hidden hidden font-sans-ui">
-            <header class="px-4 sm:px-8 py-4 z-10 border-b border-stone-200/60 bg-white/60 backdrop-blur-sm flex flex-col sm:flex-row justify-between sm:items-center gap-3 shrink-0">
-                <div>
-                    <h1 class="text-xl sm:text-2xl font-bold text-stone-800 flex items-center gap-2"><i data-lucide="calendar" class="w-5 h-5 text-brand-600"></i> Calendar Horizons</h1>
-                    <p class="text-xs text-stone-500 mt-0.5">Shame-free schedule view filtered cleanly for clarity.</p>
-                </div>
-                <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                    <div class="flex items-center gap-1.5 mr-2">
-                        <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Project:</label>
-                        <select id="calendar-project-filter" onchange="changeCalendarProjectFilter(this.value)" class="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-stone-700 outline-none shadow-2xs"></select>
+        <!-- 03 Horizons -->
+        <main id="view-horizons-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+            <div class="max-w-6xl mx-auto space-y-5">
+                <div class="view-head">
+                    <div>
+                        <div class="label-mono">03 · Horizons</div>
+                        <h1 class="view-title">Calm schedule</h1>
+                        <p class="view-sub">Dates are optional. Anything past due simply waits for a gentle recalibration.</p>
                     </div>
-                    <button onclick="navigateCalendarMonth(-1)" class="p-1.5 bg-white border border-stone-200 rounded-xl text-stone-600"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-                    <span class="text-xs font-bold font-mono-code px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-stone-800 min-w-[120px] text-center" id="calendar-month-label">Month 2026</span>
-                    <button onclick="navigateCalendarMonth(1)" class="p-1.5 bg-white border border-stone-200 rounded-xl text-stone-600"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
-                    <button onclick="resetCalendarToToday()" class="px-2.5 py-1.5 bg-brand-50 text-brand-700 text-xs font-bold rounded-xl border border-brand-200">Today</button>
-                </div>
-            </header>
-            <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-5">
-                <div class="max-w-6xl mx-auto space-y-5">
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200 space-y-2"><div class="flex items-center justify-between border-b border-stone-100 pb-1.5"><span class="text-xs font-bold text-stone-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Due Today</span><span class="text-[10px] font-mono-code text-stone-400" id="horizon-count-today">0 items</span></div><div class="space-y-1.5 max-h-40 overflow-y-auto" id="horizon-list-today"></div></div>
-                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200 space-y-2"><div class="flex items-center justify-between border-b border-stone-100 pb-1.5"><span class="text-xs font-bold text-stone-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-500"></span> Next 7 Days</span><span class="text-[10px] font-mono-code text-stone-400" id="horizon-count-week">0 items</span></div><div class="space-y-1.5 max-h-40 overflow-y-auto" id="horizon-list-week"></div></div>
-                        <div class="bg-amber-50/50 p-4 rounded-2xl shadow-sm border border-amber-200/80 space-y-2"><div class="flex items-center justify-between border-b border-amber-100 pb-1.5"><span class="text-xs font-bold text-amber-900 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Gentle Recalibration</span><span class="text-[10px] font-mono-code text-amber-600" id="horizon-count-recalibrate">0 items</span></div><div class="space-y-1.5 max-h-40 overflow-y-auto" id="horizon-list-recalibrate"></div></div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <select id="horizons-filter" class="field field-sm" style="width:auto;max-width:220px" onchange="changeCalendarProjectFilter(this.value)" aria-label="Filter by sheet"></select>
+                        <button class="btn-icon" onclick="navigateCalendarMonth(-1)" aria-label="Previous month"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                        <span id="horizons-month" class="mono text-sm text-ink" style="min-width:132px;text-align:center">—</span>
+                        <button class="btn-icon" onclick="navigateCalendarMonth(1)" aria-label="Next month"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                        <button class="btn btn-sm" onclick="resetCalendarToToday()">Today</button>
                     </div>
-                    <div class="bg-white p-4 sm:p-6 rounded-3xl shadow-sm border border-stone-200 space-y-3"><div class="grid grid-cols-7 gap-px text-center text-[10px] font-bold uppercase tracking-wider text-stone-400 pb-2 border-b border-stone-100"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="grid grid-cols-7 gap-1.5" id="calendar-days-grid"></div></div>
                 </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <section class="sheet horizon-card"><div class="flex justify-between"><span class="label-mono">Due today</span><span id="horizon-count-today" class="mono text-xs text-muted">0</span></div><div id="horizon-list-today" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
+                    <section class="sheet horizon-card"><div class="flex justify-between"><span class="label-mono">Next 7 days</span><span id="horizon-count-week" class="mono text-xs text-muted">0</span></div><div id="horizon-list-week" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
+                    <section class="sheet horizon-card recal"><div class="flex justify-between"><span class="label-mono" style="color:var(--accent-ochre)">Gentle recalibration</span><span id="horizon-count-recalibrate" class="mono text-xs text-ochre">0</span></div><div id="horizon-list-recalibrate" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
+                </div>
+                <section class="sheet p-3 sm:p-4">
+                    <div class="cal-grid mb-1"><span class="cal-dow">Sun</span><span class="cal-dow">Mon</span><span class="cal-dow">Tue</span><span class="cal-dow">Wed</span><span class="cal-dow">Thu</span><span class="cal-dow">Fri</span><span class="cal-dow">Sat</span></div>
+                    <div id="horizons-grid" class="cal-grid"></div>
+                </section>
             </div>
         </main>
 
-        <!-- ARCHITECT VIEW D: PROGRESSION & OUTPUT VARIABLES -->
-        <main id="view-progression-container" class="flex-1 flex flex-col h-full overflow-hidden hidden font-sans-ui">
-            <header class="px-4 sm:px-8 py-4 z-10 border-b border-stone-200/60 bg-white/70 backdrop-blur-md flex flex-col sm:flex-row justify-between sm:items-center gap-3 shrink-0">
-                <div>
-                    <h1 class="text-xl sm:text-2xl font-black text-stone-900 tracking-tight flex items-center gap-2">
-                        <i data-lucide="trending-up" class="w-5 h-5 text-emerald-600"></i> Project Progression
-                    </h1>
-                    <p class="text-xs text-stone-500 mt-0.5">Real-world rating tracking, output variables, and visual journals.</p>
-                </div>
-                <div class="flex items-center gap-2 self-start sm:self-auto">
-                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Project:</label>
-                    <select id="prog-project-selector" onchange="ProgressionEngine.switchProject(this.value)" class="bg-white border border-stone-200 rounded-xl px-3 py-1.5 text-xs font-bold text-stone-700 outline-none shadow-2xs"></select>
-                </div>
-            </header>
-            <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-5">
-                <div class="max-w-5xl mx-auto space-y-5">
-                    <div class="flex gap-2 p-1 bg-white rounded-2xl border border-stone-200 shadow-2xs">
-                        <button onclick="ProgressionEngine.setType('metrics')" id="prog-tab-metrics" class="flex-1 py-2 rounded-xl text-xs font-bold transition-all text-center">📊 Quantitative Metrics (MMR, Elo, Counts)</button>
-                        <button onclick="ProgressionEngine.setType('gallery')" id="prog-tab-gallery" class="flex-1 py-2 rounded-xl text-xs font-bold transition-all text-center">🎨 Visual Journal (Photos &amp; Drawings)</button>
-                        <button onclick="ProgressionEngine.setType('binary')" id="prog-tab-binary" class="flex-1 py-2 rounded-xl text-xs font-bold transition-all text-center">✓ Simple Binary Milestone</button>
+        <!-- 04 Tally Ledger -->
+        <main id="view-ledger-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+            <div class="max-w-5xl mx-auto space-y-4">
+                <div class="view-head">
+                    <div>
+                        <div class="label-mono">04 · Tally Ledger</div>
+                        <h1 class="view-title">Momentum &amp; output</h1>
+                        <p class="view-sub">Five quiet gauges and a log of what the work produced.</p>
                     </div>
-                    <div id="prog-page-body-container" class="space-y-4"></div>
+                    <div class="seg">
+                        <button class="seg-btn" data-ledger-range="1" onclick="Ledger.setRange(1)">Today</button>
+                        <button class="seg-btn" data-ledger-range="7" onclick="Ledger.setRange(7)">7d</button>
+                        <button class="seg-btn" data-ledger-range="30" onclick="Ledger.setRange(30)">30d</button>
+                        <button class="seg-btn" data-ledger-range="9999" onclick="Ledger.setRange(9999)">All</button>
+                    </div>
                 </div>
-            </div>
-        </main>
-
-        <!-- ARCHITECT VIEW E: ANALYTICS & RETROSPECTIVE -->
-        <main id="view-analytics-container" class="flex-1 flex flex-col h-full overflow-hidden hidden font-sans-ui">
-            <header class="px-4 sm:px-8 py-5 z-10 border-b border-stone-200/50 bg-white/40 backdrop-blur-sm flex justify-between items-center">
-                <h1 class="text-xl sm:text-2xl font-bold text-stone-800">Momentum Retrospective</h1>
-                <button onclick="enterOperatorMode()" class="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold">Return to Operator</button>
-            </header>
-            <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6">
-                <div class="max-w-5xl mx-auto space-y-6">
-                    <div class="flex bg-white p-1 rounded-xl shadow-sm ring-1 ring-stone-200 inline-flex">
-                        <button onclick="renderAnalytics(1)" class="analytics-tab px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" data-days="1">Today</button>
-                        <button onclick="renderAnalytics(7)" class="analytics-tab px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" data-days="7">7 Days</button>
-                        <button onclick="renderAnalytics(30)" class="analytics-tab px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" data-days="30">30 Days</button>
-                        <button onclick="renderAnalytics(9999)" class="analytics-tab px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors" data-days="9999">All Time</button>
-                    </div>
-                    <div class="border border-emerald-200 bg-emerald-50/70 rounded-2xl p-4 sm:p-5 shadow-sm space-y-2"><div class="flex items-center justify-between"><div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-lg">⚡</div><div><h4 class="font-extrabold text-sm text-emerald-950">Rolling Momentum Battery</h4><p class="text-[11px] text-emerald-700">Forgiving consistency index based on 5 of 7 active days.</p></div></div><span class="text-xl sm:text-2xl font-mono-code font-extrabold text-emerald-700" id="stat-battery-pct">0%</span></div><div class="w-full h-3 bg-white rounded-full overflow-hidden border border-emerald-200"><div id="stat-battery-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div></div></div>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200"><h4 class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Total Focused Time</h4><p class="text-xl sm:text-2xl font-mono-code font-bold text-stone-800 mt-1" id="stat-total-time">0m</p></div>
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200"><h4 class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Slices Completed</h4><p class="text-xl sm:text-2xl font-mono-code font-bold text-stone-800 mt-1" id="stat-tasks-done">0</p></div>
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200"><h4 class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Clock Calibration</h4><p class="text-xl sm:text-2xl font-mono-code font-bold text-stone-800 mt-1" id="stat-accuracy">0%</p></div>
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200"><h4 class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Deep Flow Ratio</h4><p class="text-xl sm:text-2xl font-mono-code font-bold text-stone-800 mt-1" id="stat-tci">0.0</p></div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200 space-y-2.5"><h4 class="font-bold text-xs uppercase tracking-wider text-stone-500 flex items-center gap-1.5"><i data-lucide="clock" class="w-4 h-4 text-brand-500"></i> Session Rhythm</h4><div class="space-y-1.5 text-xs"><div class="flex justify-between py-1 border-b border-stone-100"><span class="text-stone-500">Expanded Slices</span><span class="font-mono-code font-bold text-stone-800" id="stat-underestimated-count">0</span></div><div class="flex justify-between py-1 border-b border-stone-100"><span class="text-stone-500">Context Switching Density</span><span class="font-mono-code font-bold text-stone-800" id="stat-switching-density">0/hr</span></div><div class="flex justify-between py-1 border-b border-stone-100"><span class="text-stone-500">Zen Mode Ratio</span><span class="font-mono-code font-bold text-stone-800" id="stat-zen-ratio">0%</span></div><div class="flex justify-between py-1"><span class="text-stone-500">Weekday / Weekend Split</span><span class="font-mono-code font-bold text-stone-800" id="stat-weekend-split">0% / 0%</span></div></div></div>
-                        <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200 space-y-2"><h4 class="font-bold text-xs uppercase tracking-wider text-stone-500 flex items-center gap-1.5"><i data-lucide="sun" class="w-4 h-4 text-amber-500"></i> Circadian Alignment</h4><p class="text-xs text-stone-500">Peak window: <strong class="text-stone-800" id="stat-circadian-peak">Detecting...</strong></p><div class="grid grid-cols-12 gap-1 py-1" id="circadian-bars-grid"></div></div>
-                    </div>
-                    <div class="bg-white rounded-2xl p-4 shadow-sm ring-1 ring-stone-200 space-y-2"><h4 class="font-bold text-xs uppercase tracking-wider text-stone-500 flex items-center gap-1.5"><i data-lucide="eye" class="w-4 h-4 text-indigo-500"></i> Object Permanence Guardian</h4><div class="space-y-1.5" id="dormant-projects-list"></div></div>
-                    <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm ring-1 ring-stone-200 space-y-2.5"><div class="flex items-center justify-between"><h3 class="font-bold text-sm text-stone-800 flex items-center gap-2"><i data-lucide="calendar" class="w-4 h-4 text-emerald-600"></i> Activity Heatmap</h3></div><div class="grid grid-cols-10 gap-1.5 py-1" id="heatmap-grid"></div></div>
-                    <div class="bg-white rounded-2xl shadow-sm ring-1 ring-stone-200 overflow-hidden"><div class="px-5 py-3.5 border-b border-stone-100 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-stone-500"></i><h3 class="font-bold text-stone-800 text-sm">Completed Slice Archive</h3></div><div class="divide-y divide-stone-100 max-h-80 overflow-y-auto" id="analytics-log-container"></div></div>
-                </div>
+                <div id="ledger-momentum" class="space-y-4"></div>
+                <div id="ledger-output"></div>
             </div>
         </main>
     </div>
 
     <!-- ======================================================================
-         MODALS, POPOVERS & OVERLAYS
+         NIGHT STUDIO (ambient deep-focus room)
+         ====================================================================== -->
+    <div id="night-studio" class="studio atm-rain hidden" role="dialog" aria-label="Night Studio">
+        <div class="studio-scene" aria-hidden="true">
+            <div class="studio-iso"></div>
+            <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice">
+                <defs>
+                    <linearGradient id="glassGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="rgba(120,150,190,0.16)"/>
+                        <stop offset="1" stop-color="rgba(40,60,90,0.05)"/>
+                    </linearGradient>
+                </defs>
+                <!-- window opening -->
+                <rect class="scene-window-glass" x="520" y="60" width="560" height="560"/>
+                <g class="scene-stars">
+                    <circle class="scene-star" cx="580" cy="110" r="1.4"/><circle class="scene-star" cx="690" cy="160" r="1"/>
+                    <circle class="scene-star" cx="860" cy="98" r="1.2"/><circle class="scene-star" cx="980" cy="150" r="1"/>
+                    <circle class="scene-star" cx="1040" cy="90" r="1.4"/><circle class="scene-star" cx="760" cy="220" r="0.9"/>
+                    <circle class="scene-star" cx="930" cy="240" r="1.1"/><circle class="scene-star" cx="620" cy="260" r="0.8"/>
+                </g>
+                <g class="scene-city">
+                    <rect x="520" y="440" width="54" height="180"/><rect x="574" y="400" width="38" height="220"/>
+                    <rect x="612" y="470" width="70" height="150"/><rect x="682" y="380" width="44" height="240"/>
+                    <rect x="726" y="450" width="60" height="170"/><rect x="786" y="420" width="34" height="200"/>
+                    <rect x="820" y="490" width="80" height="130"/><rect x="900" y="360" width="46" height="260"/>
+                    <rect x="946" y="440" width="58" height="180"/><rect x="1004" y="410" width="76" height="210"/>
+                    <rect class="scene-lit" x="584" y="420" width="5" height="7"/><rect class="scene-lit" x="694" y="400" width="5" height="7"/>
+                    <rect class="scene-lit" x="706" y="430" width="5" height="7"/><rect class="scene-lit" x="912" y="390" width="5" height="7"/>
+                    <rect class="scene-lit" x="926" y="420" width="5" height="7"/><rect class="scene-lit" x="1020" y="440" width="5" height="7"/>
+                    <rect class="scene-lit" x="742" y="470" width="5" height="7"/><rect class="scene-lit" x="960" y="470" width="5" height="7"/>
+                </g>
+                <!-- mullions and frame -->
+                <line class="scene-mullion" x1="800" y1="60" x2="800" y2="620"/>
+                <line class="scene-mullion" x1="520" y1="250" x2="1080" y2="250"/>
+                <line class="scene-mullion" x1="660" y1="60" x2="660" y2="250"/>
+                <line class="scene-mullion" x1="940" y1="60" x2="940" y2="250"/>
+                <rect class="scene-frame" x="520" y="60" width="560" height="560"/>
+                <!-- desk and drafting lamp -->
+                <rect class="scene-desk" x="0" y="760" width="1600" height="240"/>
+                <path class="scene-lamp" d="M1260 760 L1300 560 L1180 470"/>
+                <path class="scene-lamp-head" d="M1150 455 l60 -20 l20 40 l-70 10 z"/>
+            </svg>
+            <div class="studio-rain"></div>
+            <div class="studio-dust"></div>
+            <div class="studio-lightbar"></div>
+            <div class="studio-lamp"></div>
+        </div>
+
+        <div class="studio-bar">
+            <span class="studio-chip"><span class="live"></span> Night Studio <span id="studio-clock" class="mono" style="letter-spacing:.04em">--:--</span></span>
+            <div class="flex items-center gap-2 flex-wrap">
+                <button class="studio-btn" onclick="openScratchSheet()"><i data-lucide="notebook-pen" class="w-3.5 h-3.5"></i> Scratch Sheet</button>
+                <button class="studio-btn" onclick="toggleStudioDrawer()"><i data-lucide="cloud-rain" class="w-3.5 h-3.5"></i> Atmosphere &amp; Sound</button>
+                <button class="studio-btn" onclick="closeNightStudio()"><i data-lucide="log-out" class="w-3.5 h-3.5"></i> Exit to Bench <span class="mono" style="opacity:.6">Esc</span></button>
+            </div>
+        </div>
+
+        <div id="studio-drawer" class="studio-drawer hidden">
+            <div class="label-mono mb-2">Atmosphere</div>
+            <div id="studio-atmos-options"></div>
+            <div class="label-mono mt-3 mb-2">Soundscape</div>
+            <div class="studio-seg" id="studio-sound-seg">
+                <button data-sound="off" onclick="setAmbientSound('off')">Silence</button>
+                <button data-sound="rain" onclick="setAmbientSound('rain')">Rain on glass</button>
+                <button data-sound="brown" onclick="setAmbientSound('brown')">Brown noise</button>
+            </div>
+            <div class="mt-3">
+                <div class="flex justify-between"><span class="label-mono">Ambient volume</span><span id="ambient-volume-label" class="mono text-xs" style="color:var(--studio-muted)">40%</span></div>
+                <input type="range" class="range" id="ambient-volume" min="0" max="100" value="40" oninput="setAmbientVolume(this.value)">
+            </div>
+            <div class="mt-3 space-y-2">
+                <label class="toggle-row"><span>Breathing glow</span><input type="checkbox" class="switch" id="studio-glow-toggle" onchange="setBreathingGlow(this.checked)"></label>
+                <label class="toggle-row"><span>Still scene (no motion)</span><input type="checkbox" class="switch" id="studio-motion-toggle" onchange="setReduceMotion(this.checked)"></label>
+            </div>
+        </div>
+
+        <div class="studio-main">
+            <div>
+                <div class="label-mono" style="color:var(--studio-muted)" id="studio-track">—</div>
+                <h2 id="studio-title" class="studio-title mt-1">Select a cut to begin</h2>
+            </div>
+            <button id="studio-dial" class="dial" onclick="toggleTimer()" aria-label="Start or pause the clock (Space)">
+                <svg viewBox="0 0 320 320" aria-hidden="true" data-dial-svg></svg>
+                <span class="dial-center">
+                    <span class="dial-state" data-dial-state>Ready on the bench</span>
+                    <span class="dial-time" data-dial-time>00:00</span>
+                    <span class="dial-box" data-dial-box>Open flow</span>
+                </span>
+            </button>
+            <p id="studio-step" class="studio-step">Stay with this one cut.</p>
+            <button class="studio-btn" onclick="completeActiveTask()"><i data-lucide="check" class="w-3.5 h-3.5"></i> Tally Done</button>
+        </div>
+    </div>
+
+    <!-- 90-minute pace boundary -->
+    <div id="pace-overlay" class="pace-layer hidden" data-no-esc>
+        <div class="pace-card space-y-4">
+            <div class="label-mono">Pace boundary · 90 minutes of continuous focus</div>
+            <h2 class="text-xl font-semibold">Step away from the desk for three minutes.</h2>
+            <div class="pace-time" id="pace-countdown">03:00</div>
+            <div class="text-sm space-y-1" style="color: rgba(236,230,220,.7)">
+                <p>Drink a glass of water.</p>
+                <p>Look at something 20 feet away.</p>
+                <p>Unclench your jaw, roll your shoulders.</p>
+            </div>
+            <button id="pace-dismiss" class="studio-btn w-full justify-center" disabled onclick="dismissCompulsoryBreak()">Resetting…</button>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODALS
          ====================================================================== -->
 
-    <!-- Task Slicer Modal (Anti-Paralysis Boulder Splitter) -->
-    <div id="task-slicer-modal" class="fixed inset-0 bg-stone-950/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 border border-stone-200">
-            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="scissors" class="w-5 h-5"></i></div>
-                    <div>
-                        <h3 class="font-extrabold text-sm text-stone-900">Slice Into Smaller Pieces</h3>
-                        <p class="text-[11px] text-stone-500">Feeling friction? Break this task into 2–4 tiny, clear sessions.</p>
-                    </div>
+    <!-- Slice It -->
+    <div id="slicer-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">✂ Slice It</div><h3 class="modal-title">Break this cut into 2–4 Ready Cuts</h3></div>
+                <button class="btn-icon" data-cancel onclick="closeTaskSlicerModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <div class="recessed p-3"><div class="label-mono">Cutting</div><p id="slicer-target" class="text-sm font-semibold text-ink mt-0.5"></p></div>
+                <div class="space-y-2">
+                    <input id="slice-input-1" class="field" data-autofocus placeholder="Cut 1 · e.g. Measure and mark the ledger line" maxlength="200">
+                    <input id="slice-input-2" class="field" placeholder="Cut 2 · e.g. Pre-drill lag bolt holes" maxlength="200">
+                    <input id="slice-input-3" class="field" placeholder="Cut 3 · optional" maxlength="200">
+                    <input id="slice-input-4" class="field" placeholder="Cut 4 · optional" maxlength="200">
                 </div>
-                <button onclick="closeTaskSlicerModal()" class="text-stone-400 hover:text-stone-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <p id="slicer-error" class="text-xs text-alert hidden"></p>
             </div>
-
-            <div class="p-3 bg-stone-50 rounded-2xl border border-stone-200/80">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Target Task</span>
-                <p id="slicer-target-title" class="text-xs font-extrabold text-stone-800 mt-0.5"></p>
-            </div>
-
-            <div class="space-y-2">
-                <label class="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">New Ready Slices (Leave blanks empty)</label>
-                <input type="text" id="slice-input-1" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 outline-none focus:bg-white focus:border-brand-400" placeholder="Slice 1: e.g., Set up base scene & camera">
-                <input type="text" id="slice-input-2" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 outline-none focus:bg-white focus:border-brand-400" placeholder="Slice 2: e.g., Rough out key poses">
-                <input type="text" id="slice-input-3" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 outline-none focus:bg-white focus:border-brand-400" placeholder="Slice 3: (Optional)">
-                <input type="text" id="slice-input-4" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 outline-none focus:bg-white focus:border-brand-400" placeholder="Slice 4: (Optional)">
-            </div>
-
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 border-t border-stone-100">
-                <button onclick="convertSlicerTargetToSpike()" class="w-full sm:w-auto px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
-                    <i data-lucide="search" class="w-3.5 h-3.5"></i> Turn into 20m Research Spike
-                </button>
-                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <button onclick="closeTaskSlicerModal()" class="px-3 py-2 text-stone-400 text-xs font-semibold">Cancel</button>
-                    <button onclick="confirmTaskSlice()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm">Create Slices</button>
+            <div class="modal-foot">
+                <button class="btn btn-sm" onclick="convertSlicerTargetToSpike()"><i data-lucide="search" class="w-3.5 h-3.5"></i> Make it a 20m Spike</button>
+                <div class="flex gap-2">
+                    <button class="btn btn-ghost btn-sm" onclick="closeTaskSlicerModal()">Cancel</button>
+                    <button class="btn btn-ink btn-sm" onclick="confirmTaskSlice()">Create cuts</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Companion Picker Popover -->
-    <div id="companion-popover" class="fixed inset-0 bg-stone-950/40 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4 font-sans-ui">
-        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl p-5 space-y-4 border border-stone-200">
-            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                <div class="flex items-center gap-2">
-                    <i data-lucide="sparkles" class="w-5 h-5 text-brand-600"></i>
-                    <h3 class="font-extrabold text-sm text-stone-800">Studio Focus Companions</h3>
+    <!-- Leave an anchor (shown after pausing) -->
+    <div id="anchor-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">Paused · <span id="anchor-paused-time" class="mono">0m</span> tallied</div><h3 class="modal-title">Leave an anchor for future you?</h3></div>
+                <button class="btn-icon" data-cancel onclick="skipAnchor()" aria-label="Skip"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <div>
+                    <label class="label-mono field-label" for="anchor-stopped">Stopped at</label>
+                    <input id="anchor-stopped" class="field" data-autofocus placeholder="e.g. Ledger marked, holes not drilled" maxlength="200">
                 </div>
-                <div class="flex items-center gap-2">
-                    <button onclick="removeCompanion()" class="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-bold">None</button>
-                    <button onclick="unlockAllMascotsTest()" id="btn-unlock-all-mascots" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] font-bold flex items-center gap-1"><i data-lucide="unlock" class="w-3 h-3"></i> Unlock All</button>
-                    <button onclick="relockAllMascots()" id="btn-relock-all-mascots" class="px-2.5 py-1 bg-stone-200 hover:bg-stone-300 text-stone-700 rounded-lg text-[11px] font-bold flex items-center gap-1"><i data-lucide="lock" class="w-3 h-3"></i> Relock</button>
-                    <button onclick="closeCompanionPopover()" class="text-stone-400 hover:text-stone-600 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                <div>
+                    <label class="label-mono field-label" for="anchor-next">Next 60-second spark</label>
+                    <input id="anchor-next" class="field" placeholder="e.g. Chuck the 3/8 bit in the drill" maxlength="200">
                 </div>
             </div>
-            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5 max-h-72 overflow-y-auto p-1" id="mascot-gallery-grid"></div>
+            <div class="modal-foot">
+                <button class="btn btn-ghost btn-sm" onclick="skipAnchor()">Skip</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmAnchor()">Leave anchor</button>
+            </div>
         </div>
     </div>
 
-    <!-- Project Settings Modal (Preserves title, goal, deadline, notes & completion inputs) -->
-    <div id="project-settings-modal" class="fixed inset-0 bg-stone-950/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 border border-stone-200">
-            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
-                <h3 class="font-extrabold text-sm text-stone-800 flex items-center gap-2"><i data-lucide="sliders-horizontal" class="w-4 h-4 text-brand-600"></i> Active Track &amp; Project Details</h3>
-                <button onclick="closeProjectSettingsModal()" class="text-stone-400 hover:text-stone-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+    <!-- Context-Switch Anchor (Vault swap) -->
+    <div id="swap-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">Context switch</div><h3 class="modal-title" id="swap-title">Swap sheets</h3></div>
+                <button class="btn-icon" data-cancel onclick="cancelSwap()" aria-label="Cancel"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
-            <div class="space-y-3">
+            <div class="modal-body space-y-3">
+                <p class="text-sm text-ink2" id="swap-body"></p>
                 <div>
-                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Title</label>
-                    <input type="text" id="project-title-input" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-sm font-bold text-stone-900 outline-none focus:bg-white focus:border-brand-400" placeholder="Project Title">
+                    <label class="label-mono field-label" for="swap-breadcrumb">One-line breadcrumb for the outgoing sheet</label>
+                    <input id="swap-breadcrumb" class="field" data-autofocus placeholder="Where you stopped (optional)" maxlength="200">
                 </div>
-                <div>
-                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">North Star Goal</label>
-                    <input type="text" id="project-goal-input" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-semibold text-stone-700 outline-none focus:bg-white focus:border-brand-400" placeholder="What is the finish line?">
-                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn btn-ghost btn-sm" onclick="cancelSwap()">Cancel</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmSwap()">File it &amp; swap</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sheet settings -->
+    <div id="settings-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">Sheet settings</div><h3 class="modal-title">Title block</h3></div>
+                <button class="btn-icon" data-cancel onclick="closeProjectSettingsModal(false)" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <div><label class="label-mono field-label" for="settings-title">Sheet title</label><input id="settings-title" class="field" data-autofocus maxlength="100"></div>
+                <div><label class="label-mono field-label" for="settings-goal">North Star</label><input id="settings-goal" class="field" placeholder="What is the finish line?" maxlength="200"></div>
                 <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Target Deadline</label>
-                        <input type="date" id="project-deadline-input" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-bold text-stone-700 outline-none">
-                    </div>
-                    <div>
-                        <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Cumulative Time</label>
-                        <div class="bg-stone-100 rounded-xl px-3 py-2 text-xs font-mono-code font-bold text-stone-700" id="project-cumulative-timer">00:00:00</div>
-                    </div>
+                    <div><label class="label-mono field-label" for="settings-deadline">Target date</label><input id="settings-deadline" type="date" class="field mono"></div>
+                    <div><span class="label-mono field-label">Tallied</span><div id="settings-time" class="recessed px-3 py-2 mono text-sm">00:00:00</div></div>
+                </div>
+                <div><label class="label-mono field-label" for="settings-notes">Context, links &amp; notes</label><textarea id="settings-notes" rows="5" class="field mono text-xs" placeholder="Resources, repo links, constraints…"></textarea></div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn btn-sm" onclick="completeSheetFromSettings()"><i data-lucide="stamp" class="w-3.5 h-3.5"></i> File as As-Built</button>
+                <div class="flex gap-2">
+                    <button class="btn btn-ghost btn-sm" onclick="closeProjectSettingsModal(false)">Cancel</button>
+                    <button class="btn btn-ink btn-sm" onclick="closeProjectSettingsModal(true)">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scratch Sheet -->
+    <div id="scratch-modal" class="modal-layer hidden">
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">Scratch Sheet · Alt+S</div><h3 class="modal-title">Park a stray thought, keep the cut</h3></div>
+                <button class="btn-icon" data-cancel onclick="UI.closeModal('scratch-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <div class="flex gap-2">
+                    <input id="scratch-input" class="field" data-autofocus placeholder="Type it, press Enter, get back to work" maxlength="300">
+                    <button class="btn btn-ink" onclick="submitScratchpadItem()">Park</button>
+                </div>
+                <div id="scratch-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Blueprint import -->
+    <div id="blueprint-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet modal-wide">
+            <div class="modal-head">
+                <div><div class="label-mono">Import Blueprint</div><h3 class="modal-title">Bring a planned roadmap onto the board</h3></div>
+                <button class="btn-icon" data-cancel onclick="BlueprintEngine.closeModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-3">
+                <ol class="text-xs text-ink2 space-y-1 list-decimal pl-4">
+                    <li>Copy the Stage 1 prompt into your AI chat and answer its questions.</li>
+                    <li>Copy the Stage 2 prompt to get a Markdown blueprint back.</li>
+                    <li>Paste the result below and import.</li>
+                </ol>
+                <div class="flex flex-wrap gap-2">
+                    <button id="btn-copy-architect" class="btn btn-sm" onclick="BlueprintEngine.copyArchitectPrompt()"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> Copy Stage 1 · Interview</button>
+                    <button id="btn-copy-formatter" class="btn btn-sm" onclick="BlueprintEngine.copyFormatterPrompt()"><i data-lucide="list-tree" class="w-3.5 h-3.5"></i> Copy Stage 2 · Formatter</button>
+                    <button id="btn-export-blueprint" class="btn btn-sm btn-ghost" onclick="BlueprintEngine.exportCurrentWorkspaceToMarkdown()"><i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i> Copy workspace as Markdown</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="label-mono shrink-0" for="blueprint-target">Place into</label>
+                    <select id="blueprint-target" class="field field-sm"></select>
+                </div>
+                <textarea id="blueprint-input" rows="12" class="field mono text-xs" placeholder="# Backyard Deck [2027-04-01]&#10;Goal: A level deck ready for summer&#10;&#10;## Framing&#10;- ⚡ Cut ledger boards (45m)&#10;  * Find the circular saw (2m)&#10;- 🐘 Frame the whole deck"></textarea>
+                <p id="blueprint-error" class="text-xs text-alert hidden"></p>
+            </div>
+            <div class="modal-foot">
+                <span class="text-[11px] text-muted">Markdown or JSON. New root sheets respect the 1 + 1 slots.</span>
+                <div class="flex gap-2">
+                    <button class="btn btn-ghost btn-sm" onclick="BlueprintEngine.closeModal()">Cancel</button>
+                    <button class="btn btn-ink btn-sm" onclick="BlueprintEngine.executeImport()">Import</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- As-Built Sheet -->
+    <div id="asbuilt-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet modal-wide">
+            <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+            <div class="modal-head">
+                <div><div class="label-mono">As-Built Sheet</div><h3 class="modal-title" id="asbuilt-title">—</h3><p class="mono text-xs text-muted mt-1" id="asbuilt-dates"></p></div>
+                <button class="btn-icon" data-cancel onclick="closeProjectRetrospectiveModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-4">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div class="recessed p-3"><div class="label-mono">Time tallied</div><div id="asbuilt-time" class="mono text-lg mt-1">0m</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Boxed time</div><div id="asbuilt-box" class="mono text-lg mt-1">Open</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Calibration</div><div id="asbuilt-cal" class="mono text-lg mt-1">—</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Cuts</div><div id="asbuilt-cuts" class="mono text-lg mt-1">0/0</div></div>
                 </div>
                 <div>
-                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 block">Quick Context &amp; Links</label>
-                    <div class="flex gap-2">
-                        <input type="text" id="project-notes-summary-input" class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-600 outline-none" placeholder="Resources, repo links...">
-                        <button onclick="closeProjectSettingsModal(); toggleProjectNotesModal();" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold shrink-0">Full Notes</button>
+                    <div class="label-mono mb-2">Cut schedule</div>
+                    <div id="asbuilt-breakdown" class="recessed max-h-64 overflow-y-auto"></div>
+                </div>
+                <div>
+                    <label class="label-mono field-label" for="asbuilt-notes">Debrief · what worked, what to keep</label>
+                    <textarea id="asbuilt-notes" rows="4" class="field" placeholder="Lessons for the next sheet…"></textarea>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn btn-sm" id="asbuilt-reopen" onclick="reopenPostDocProject()">Reopen into Flat File</button>
+                <div class="flex gap-2">
+                    <button class="btn btn-ghost btn-sm" onclick="window.print()"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>
+                    <button class="btn btn-ink btn-sm" onclick="closeProjectRetrospectiveModal()">Save &amp; close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 30-day cycle checkpoint -->
+    <div id="cycle-modal" class="modal-layer hidden">
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <div><div class="label-mono">30-day cycle checkpoint</div><h3 class="modal-title" id="cycle-modal-status">Day 1 of 30</h3></div>
+                <button class="btn-icon" data-cancel onclick="UI.closeModal('cycle-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body text-sm text-ink2 space-y-2">
+                <p>A cycle is a gentle novelty reset: look at your two active sheets, decide if they still deserve the bench, and swap from the Flat File if not.</p>
+            </div>
+            <div class="modal-foot">
+                <button class="btn btn-ghost btn-sm" onclick="UI.closeModal('cycle-modal')">Keep going</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmSprintReset()">Start a fresh 30-day cycle</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Workbench Guide -->
+    <div id="guide-modal" class="modal-layer hidden">
+        <div class="modal-sheet modal-wide">
+            <div class="modal-head">
+                <div><div class="label-mono">Workbench Guide</div><h3 class="modal-title">How Sectioncut Tally works</h3></div>
+                <button class="btn-icon" data-cancel onclick="UI.closeModal('guide-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body text-sm text-ink2 space-y-4 leading-relaxed">
+                <section><h4 class="label-mono mb-1">01 · Two modes, one wall</h4><p><b class="text-ink">Architect</b> is for planning: lay out phases and tracks on the Sectioncut Board, slice Boulders, and pin up to three cuts to the Front Rail. <b class="text-ink">Operator</b> is for doing: the backlog disappears and you work one cut on the Drafting Dial. Switching to Architect pauses the clock.</p></section>
+                <section><h4 class="label-mono mb-1">02 · Ready Cut, Spike, Boulder</h4><p><b class="text-ink">⚡ Ready Cut</b>: small, clear, start now. <b class="text-ink">🔍 20m Spike</b>: unsure how to begin, so box 20 minutes whose only goal is clarity. <b class="text-ink">🐘 Boulder</b>: too big to start; the dial opens Slice It instead of the clock.</p></section>
+                <section><h4 class="label-mono mb-1">03 · Anchors</h4><p>Pausing offers an anchor: where you stopped and a 60-second spark to restart. The Sheet GPS shows it next time, or a summary of your last session if you skipped it.</p></section>
+                <section><h4 class="label-mono mb-1">04 · 1 + 1 sheets</h4><p>One Headliner Sheet for deep work and one optional Co-Pilot Sheet. Everything else rests in the Flat File. Finished sheets become As-Built records.</p></section>
+                <section><h4 class="label-mono mb-1">05 · Keys</h4>
+                    <div class="grid grid-cols-2 gap-x-6 gap-y-1 mono text-xs">
+                        <span>Space</span><span>Start / pause the dial</span>
+                        <span>Alt+S</span><span>Scratch Sheet</span>
+                        <span>Alt+1 / Alt+2</span><span>Operator / Architect</span>
+                        <span>Esc</span><span>Close a modal or leave Night Studio</span>
                     </div>
-                </div>
-            </div>
-            <div class="flex items-center justify-between pt-3 border-t border-stone-100">
-                <button onclick="toggleCompleteCurrentProject()" id="btn-toggle-project-complete" class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white">
-                    <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-                    <span id="label-toggle-project-complete">Complete Project</span>
-                </button>
-                <button onclick="closeProjectSettingsModal()" class="px-5 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold">Done</button>
+                </section>
+                <section><h4 class="label-mono mb-1">06 · Your data</h4><p>Everything saves on this device instantly. Sign in from the Local &amp; Cloud drawer to sync your private copy across laptop, phone and desktop. Export a JSON backup any time.</p></section>
             </div>
         </div>
     </div>
 
-    <!-- 90-MINUTE COMPULSORY RESET LOCKDOWN -->
-    <div id="compulsory-break-overlay" class="fixed inset-0 bg-stone-950/95 text-white z-50 hidden flex-col items-center justify-center p-6 font-sans-ui backdrop-blur-xl">
-        <div class="max-w-md w-full bg-stone-900 border border-amber-500/30 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
-            <div class="w-16 h-16 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 mx-auto flex items-center justify-center text-2xl font-bold">☕</div>
-            <div class="space-y-2">
-                <span class="text-[10px] font-mono-code font-bold tracking-widest uppercase text-amber-400">Studio Pace Check</span>
-                <h2 class="text-2xl font-black tracking-tight text-white">90-Minute Focus Boundary</h2>
-                <p class="text-xs text-stone-400 leading-relaxed">You've been locked in for 90 straight minutes. Step away for a 3-minute physical reset so your brain stays sharp.</p>
+    <!-- Generic confirm -->
+    <div id="confirm-modal" class="modal-layer hidden" style="z-index: 95">
+        <div class="modal-sheet" style="max-width: 420px">
+            <div class="modal-head"><h3 class="modal-title" id="confirm-title">Are you sure?</h3></div>
+            <div class="modal-body"><p class="text-sm text-ink2" id="confirm-body"></p></div>
+            <div class="modal-foot justify-end">
+                <button class="btn btn-ghost btn-sm" id="confirm-cancel" data-cancel>Cancel</button>
+                <button class="btn btn-ink btn-sm" id="confirm-ok">Confirm</button>
             </div>
-            <div class="p-6 bg-stone-950/60 rounded-2xl border border-stone-800 space-y-2">
-                <span class="text-xs font-mono-code text-stone-400 uppercase tracking-wider block">Reset Timer</span>
-                <span class="text-5xl font-mono-code font-extrabold text-amber-400" id="break-countdown-display">03:00</span>
-                <div class="text-[11px] text-stone-400 pt-2 space-y-1">
-                    <p>💧 Grab a glass of water</p>
-                    <p>👀 Look out a window 20 feet away</p>
-                    <p>🚶 Unclench your jaw and stretch your shoulders</p>
-                </div>
-            </div>
-            <button id="btn-dismiss-break" disabled onclick="dismissCompulsoryBreak()" class="w-full py-3 bg-stone-800 text-stone-500 font-bold text-xs rounded-xl transition-all cursor-not-allowed">Reset in Progress...</button>
         </div>
     </div>
 
-    <!-- ZEN OVERLAY -->
-    <div id="zen-overlay" class="fixed inset-0 bg-slate-950 text-white z-50 hidden flex flex-col font-sans-ui overflow-hidden items-center justify-center">
-        <div class="absolute inset-0 pointer-events-none z-0 overflow-hidden"><div id="mascot-roam-wrapper" class="absolute left-10 top-1/2 -translate-y-1/2 pointer-events-auto cursor-pointer mascot-roam hidden"><div id="mascot-scale-wrapper" class="transition-transform duration-300" style="transform: scale(1.0);"><div id="mascot-anim-wrapper" class="mascot-bob relative" onclick="triggerMascotAnim('squish')"><div id="sleep-particle-z" class="hidden"><div class="z-particle z-1">Z</div></div><div id="emote-pop-container" class="emote-icon text-rose-500"><i data-lucide="heart" class="w-6 h-6 fill-rose-500"></i></div><div id="zen-mascot-mount" class="mascot-mount-box"></div></div></div></div></div>
-        <div class="absolute top-6 left-6 right-6 flex items-center justify-between z-20"><span class="px-3 py-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold rounded-full border border-emerald-500/20 uppercase tracking-widest font-mono-code">Zen Mode</span><div class="flex items-center gap-2"><button onclick="toggleScratchpadModal()" class="px-3 py-1.5 bg-slate-800/80 hover:bg-slate-700 text-white rounded-xl text-xs font-bold backdrop-blur border border-slate-700 flex items-center gap-1.5 shadow"><i data-lucide="edit-3" class="w-3.5 h-3.5 text-brand-400"></i> Dump</button><button onclick="toggleBackdropModal()" class="px-3 py-1.5 bg-slate-800/80 hover:bg-slate-700 text-white rounded-xl text-xs font-bold backdrop-blur border border-slate-700 flex items-center gap-1.5 shadow"><i data-lucide="palette" class="w-3.5 h-3.5 text-indigo-400"></i> Backdrops</button><button onclick="closeZenView()" class="px-3.5 py-1.5 bg-slate-800/80 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold backdrop-blur border border-slate-700 flex items-center gap-1 shadow"><i data-lucide="minimize-2" class="w-3.5 h-3.5"></i> Exit</button></div></div>
-        <div class="flex-1 flex flex-col items-center justify-center z-20 space-y-6 w-full max-w-xl text-center my-auto px-4"><h2 class="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight" id="zen-active-task-title">Workspace Active</h2><div class="w-full flex justify-center items-center"><button aria-label="Toggle Zen Timer" onclick="toggleTimer()" class="w-64 h-64 sm:w-80 sm:h-80 rounded-full border-[8px] flex flex-col items-center justify-center transition-all duration-300 cursor-pointer overflow-hidden relative shadow-2xl timer-red-container" id="zen-timer-btn"><div id="zen-bloom-layer" class="absolute inset-0 rounded-full pointer-events-none opacity-0"></div><div class="relative z-10 flex flex-col items-center"><div class="text-xs font-bold uppercase tracking-widest mb-1 opacity-70 font-sans-ui" id="zen-timer-state">Paused</div><div class="text-5xl sm:text-6xl font-mono-code font-bold tracking-tighter" id="zen-timer-display">00:00:00</div></div></button></div><p class="text-xs text-slate-300/80 font-mono-code w-full truncate max-w-md mx-auto" id="zen-task-notes">No notes attached</p></div>
-
-        <!-- Zen Backdrop Customizer Modal -->
-        <div id="backdrop-modal" class="hidden absolute top-20 right-6 w-72 bg-slate-900 border border-slate-700 rounded-2xl p-4 z-30 space-y-3 text-left shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-xs font-bold text-slate-200">Zen Atmosphere</span><button onclick="toggleBackdropModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button></div>
-            <div class="grid grid-cols-3 gap-2">
-                <div><label class="text-[10px] text-slate-400 block mb-1">Base</label><input type="color" id="picker-primary" value="#090d16" onchange="onCustomColorChange()" class="w-full h-8 rounded cursor-pointer bg-transparent"></div>
-                <div><label class="text-[10px] text-slate-400 block mb-1">Mid</label><input type="color" id="picker-secondary" value="#1e1b4b" onchange="onCustomColorChange()" class="w-full h-8 rounded cursor-pointer bg-transparent"></div>
-                <div><label class="text-[10px] text-slate-400 block mb-1">Glow</label><input type="color" id="picker-tertiary" value="#4338ca" onchange="onCustomColorChange()" class="w-full h-8 rounded cursor-pointer bg-transparent"></div>
+    <!-- Generic choice (sync conflicts) -->
+    <div id="choice-modal" class="modal-layer hidden" style="z-index: 96" data-no-scrim-close>
+        <div class="modal-sheet" style="max-width: 460px">
+            <div class="modal-head"><div><div class="label-mono">Personal sync</div><h3 class="modal-title" id="choice-title">Choose</h3></div></div>
+            <div class="modal-body space-y-3">
+                <p class="text-sm text-ink2" id="choice-body"></p>
+                <div id="choice-options"></div>
             </div>
-            <div><label class="text-[10px] text-slate-400 block mb-1">Gradient Style</label><select id="select-pattern" onchange="onCustomColorChange()" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-1.5 text-xs text-slate-200 outline-none"><option value="radial-center">Radial Center</option><option value="linear-vert">Vertical</option><option value="linear-diag">Diagonal</option><option value="spotlight">Spotlight</option><option value="mesh">Ambient Mesh</option><option value="solid">Solid</option></select></div>
+            <div class="modal-foot justify-end"><button class="btn btn-ghost btn-sm" id="choice-cancel" data-cancel>Decide later</button></div>
         </div>
     </div>
 
-    <!-- Standard Studio Modals -->
-    <div id="theme-popover" class="fixed top-14 right-4 z-50 w-72 bg-white p-4 rounded-3xl shadow-2xl border border-stone-200 hidden font-sans-ui space-y-3"><div class="flex items-center justify-between pb-2 border-b border-stone-100"><div class="flex items-center gap-2"><i data-lucide="palette" class="w-4 h-4 text-brand-600"></i><span class="text-xs font-bold text-stone-800">Visual Theme</span></div><button onclick="closeThemePopover()" class="text-stone-400 hover:text-stone-600 p-1 rounded-lg"><i data-lucide="x" class="w-3.5 h-3.5"></i></button></div><div class="space-y-1.5" id="theme-options-container"></div></div>
-    <div id="sprint-review-modal" class="fixed inset-0 bg-stone-950/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 border border-indigo-100"><div class="flex items-center justify-between border-b border-stone-100 pb-3"><div class="flex items-center gap-2.5"><div class="p-2 bg-indigo-50 text-brand-600 rounded-xl"><i data-lucide="compass" class="w-5 h-5"></i></div><div><h3 class="font-extrabold text-sm text-stone-800">30-Day Cycle Checkpoint</h3><p class="text-[11px] text-stone-400">Novelty reset and pace calibration.</p></div></div><button onclick="closeSprintReviewModal()" class="text-stone-400 hover:text-stone-600 p-1.5 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="space-y-3 text-xs text-stone-600 leading-relaxed"><div class="p-3.5 bg-indigo-50/60 rounded-2xl border border-indigo-100 space-y-1.5"><div class="flex items-center justify-between font-bold text-indigo-950"><span>Current Cycle Status</span><span id="sprint-modal-status-badge" class="px-2 py-0.5 rounded-full text-[10px] bg-brand-100 text-brand-700">Day 1 / 30</span></div></div><div class="flex flex-col gap-2"><button onclick="confirmSprintReset()" class="w-full py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Begin Fresh 30-Day Cycle</button><button onclick="enterArchitectMode('analytics'); closeSprintReviewModal();" class="w-full py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5"><i data-lucide="bar-chart-2" class="w-3.5 h-3.5 text-stone-500"></i> Review Retrospective</button></div></div></div></div>
-    <div id="blueprint-modal" class="fixed inset-0 bg-stone-950/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl p-6 space-y-4 max-h-[90vh] flex flex-col"><div class="flex items-center justify-between border-b border-stone-100 pb-3"><div class="flex items-center gap-2.5"><div class="p-2 bg-indigo-50 text-brand-600 rounded-xl"><i data-lucide="file-up" class="w-5 h-5"></i></div><div><h3 class="font-extrabold text-sm text-stone-800">Momentum Blueprint Ingest</h3><p class="text-[11px] text-stone-400">Import conversational roadmaps into Architect Map.</p></div></div><button onclick="BlueprintEngine.closeModal()" class="text-stone-400 hover:text-stone-600 p-1.5 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="space-y-3 flex-1 overflow-y-auto"><div class="flex flex-wrap gap-2"><button onclick="BlueprintEngine.copyArchitectPrompt()" id="btn-copy-architect" class="px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-xl text-xs font-bold border border-brand-200"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-600"></i> Copy Stage 1: Interview Prompt</button><button onclick="BlueprintEngine.copyFormatterPrompt()" id="btn-copy-formatter" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold border border-stone-200"><i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Stage 2: Formatter Prompt</button><button onclick="BlueprintEngine.exportCurrentWorkspaceToMarkdown()" id="btn-export-blueprint" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold border border-emerald-200"><i data-lucide="share-2" class="w-3.5 h-3.5 text-emerald-600"></i> Export Workspace</button></div><div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 pt-1"><label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Mount Destination</label><select id="blueprint-target-select" class="bg-stone-50 border border-stone-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-stone-700 outline-none"></select></div><textarea id="blueprint-input" rows="8" class="w-full bg-stone-50 border border-stone-200 rounded-2xl p-3.5 text-xs font-mono-code text-stone-700 outline-none focus:bg-white focus:ring-2 focus:ring-brand-400" placeholder="# Phase 1: Sorting & Spines [2026-05-10]"></textarea></div><div class="flex justify-between items-center pt-3 border-t border-stone-100"><button onclick="BlueprintEngine.closeModal()" class="px-4 py-2 text-stone-400 text-xs font-semibold">Cancel</button><button onclick="BlueprintEngine.executeImport()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5"><i data-lucide="check" class="w-4 h-4"></i> Ingest Blueprint</button></div></div></div>
-    <div id="scratchpad-modal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4"><div class="flex items-center justify-between border-b border-stone-100 pb-3"><div class="flex items-center gap-2"><div class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="edit-3" class="w-5 h-5"></i></div><div><h3 class="font-bold text-sm text-stone-800">Mental RAM Dump</h3><p class="text-[11px] text-stone-400">Offload distracting thoughts without breaking focus.</p></div></div><button onclick="toggleScratchpadModal()" class="text-stone-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="flex gap-2"><input type="text" id="scratchpad-input" class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-xs text-stone-700 outline-none" placeholder="Dump stray thought..."><button onclick="submitScratchpadItem()" class="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold">Park Thought</button></div><div class="max-h-56 overflow-y-auto divide-y divide-stone-100" id="scratchpad-items-list"></div></div></div>
-    <div id="park-resume-modal" class="fixed inset-0 bg-stone-950/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-md rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 border border-stone-100"><div class="flex items-center gap-3 border-b border-stone-100 pb-3"><div class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="anchor" class="w-5 h-5"></i></div><div><h3 class="font-bold text-sm text-stone-800">Leave a Breadcrumb for Future You</h3><p class="text-[11px] text-stone-400">Makes restarting effortless next session.</p></div></div><div class="space-y-3"><div><label class="text-[10px] font-bold text-stone-400 block mb-1">Where are you stopping?</label><input type="text" id="park-stopped-input" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-700 outline-none" placeholder="e.g. Finished rough layout on layer 2"></div><div><label class="text-[10px] font-bold text-stone-400 block mb-1">Tiny 60-second spark for next time?</label><input type="text" id="park-next60s-input" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-700 outline-none" placeholder="e.g. Test color contrast on header"></div></div><div class="flex justify-between items-center pt-2"><button onclick="dismissParkModal()" class="px-4 py-2 text-stone-400 text-xs font-semibold">Just Pause</button><button onclick="confirmParkAndPause()" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md">Drop Anchor &amp; Pause</button></div></div></div>
-    <div id="instructions-modal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"><div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50"><h2 class="text-base font-extrabold text-stone-900 flex items-center gap-2"><i data-lucide="book-open" class="w-5 h-5 text-brand-600"></i> How Your Studio Workbench Works</h2><button onclick="toggleInstructionsModal()" class="p-2 text-stone-400"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="p-6 overflow-y-auto text-xs text-stone-600 space-y-4 leading-relaxed"><div><h3 class="font-bold text-stone-900 text-sm mb-1">1. Two Modes, Zero Cross-Contamination</h3><p><strong>Architect Mode:</strong> Zoom out in the WBS Map, slice big Boulders into small Ready Slices, and star up to <strong>3 On-Deck slices</strong>.<br><strong>Operator Mode:</strong> Hide the backlog. Check your Studio GPS card to see where you left off, and execute one slice at a time.</p></div><div><h3 class="font-bold text-stone-900 text-sm mb-1">2. Slice, Spike, or Boulder</h3><p><strong>⚡ Ready Slice:</strong> Clear, small, ready to run.<br><strong>🔍 20m Spike:</strong> Unsure how to tackle something? Run a 20-minute research box whose only goal is clarity.<br><strong>🐘 Boulder:</strong> Too big for one sitting. Use <em>Slice It</em> to split it before starting the clock.</p></div></div></div></div>
-    <div id="project-notes-modal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col"><div class="px-6 py-4 border-b border-stone-100 flex items-center justify-between bg-stone-50"><h3 class="font-bold text-stone-800 text-sm flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-brand-600"></i> Project Notes</h3><button onclick="toggleProjectNotesModal()" class="p-1.5 text-stone-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="p-6"><textarea id="project-full-notes-textarea" rows="10" class="w-full bg-stone-50 border border-stone-200 rounded-2xl p-4 text-xs font-mono-code text-stone-700 outline-none resize-none"></textarea></div><div class="px-6 py-3.5 border-t border-stone-100 bg-stone-50 flex justify-end"><button onclick="saveFullProjectNotes()" class="px-5 py-2 bg-brand-600 text-white rounded-xl text-xs font-bold">Save Changes</button></div></div></div>
-    <div id="project-retrospective-modal" class="fixed inset-0 bg-stone-950/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 font-sans-ui"><div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl p-6 space-y-5 max-h-[90vh] flex flex-col border border-emerald-100"><div class="flex items-center justify-between border-b border-stone-100 pb-3"><div class="flex items-center gap-2.5"><div class="p-2.5 bg-emerald-50 text-emerald-600 rounded-2xl"><i data-lucide="award" class="w-6 h-6"></i></div><div><h3 class="font-extrabold text-base text-stone-900" id="postdoc-modal-title">Project Post-Doc</h3><p class="text-[11px] text-stone-400" id="postdoc-modal-subtitle">Momentum Retrospective</p></div></div><button onclick="closeProjectRetrospectiveModal()" class="text-stone-400 p-1.5"><i data-lucide="x" class="w-5 h-5"></i></button></div><div class="space-y-4 flex-1 overflow-y-auto pr-1"><div class="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-4 text-white space-y-1"><span class="text-[10px] font-mono-code font-bold uppercase tracking-widest text-emerald-100">Milestone Complete</span><h4 class="text-lg font-black" id="postdoc-headline">Project Completed!</h4><p class="text-xs text-emerald-50" id="postdoc-dates-label"></p></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"><div class="p-3 bg-stone-50 border border-stone-200 rounded-2xl text-center"><span class="text-[9px] font-bold text-stone-400 uppercase tracking-wider block">Time Spent</span><span class="text-base font-bold font-mono-code text-stone-800" id="postdoc-total-time">0h 0m</span></div><div class="p-3 bg-stone-50 border border-stone-200 rounded-2xl text-center"><span class="text-[9px] font-bold text-stone-400 uppercase tracking-wider block">Planned</span><span class="text-base font-bold font-mono-code text-stone-800" id="postdoc-target-time">0h 0m</span></div><div class="p-3 bg-stone-50 border border-stone-200 rounded-2xl text-center"><span class="text-[9px] font-bold text-stone-400 uppercase tracking-wider block">Calibration</span><span class="text-base font-bold font-mono-code text-stone-800" id="postdoc-accuracy">0%</span></div><div class="p-3 bg-stone-50 border border-stone-200 rounded-2xl text-center"><span class="text-[9px] font-bold text-stone-400 uppercase tracking-wider block">Slices</span><span class="text-base font-bold font-mono-code text-stone-800" id="postdoc-tasks-count">0/0</span></div></div><div class="space-y-1.5"><label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">Completed Slices</label><div class="divide-y divide-stone-100 border border-stone-200 rounded-2xl bg-white max-h-40 overflow-y-auto" id="postdoc-tasks-breakdown"></div></div><div class="space-y-1"><label class="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">Debrief Notes</label><textarea id="postdoc-reflection-notes" rows="3" class="w-full bg-stone-50 border border-stone-200 rounded-2xl p-3 text-xs text-stone-700 outline-none"></textarea></div></div><div class="flex items-center justify-between pt-3 border-t border-stone-100"><button onclick="reopenPostDocProject()" id="btn-reopen-project" class="px-3.5 py-2 bg-stone-100 text-stone-600 rounded-xl text-xs font-bold flex items-center gap-1.5"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reopen</button><button onclick="closeProjectRetrospectiveModal()" class="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold">Done</button></div></div></div>
+    <!-- Tally stamp & toasts -->
+    <div id="tally-stamp" class="tally-stamp" aria-live="polite"><span class="stamp-main">TALLIED</span><span class="stamp-sub"></span></div>
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-    <script src="js/mascots.js"></script>
+    <script src="js/ui.js"></script>
     <script src="js/storage.js"></script>
     <script src="js/audio.js"></script>
-    <script src="js/analytics.js"></script>
+    <script src="js/ledger.js"></script>
     <script src="js/calendar.js"></script>
     <script src="js/blueprint.js"></script>
     <script src="js/treescope.js"></script>
-    <script src="js/progression.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,582 +1,536 @@
 // ============================================================================
-// Focus Flow | Interactive Architect WBS Board & Slicer (js/treescope.js)
+// Sectioncut Tally | Sectioncut Board (js/treescope.js)
+// Root Sheet → Phases → Component Tracks → Cuts → Micro-steps.
+// Inline planning everywhere (no native dialogs); colours come from theme tokens.
 // ============================================================================
 
 const TreeScopeEngine = {
-    isFitScreen: true,
-    columnLayout: [], // Array of columns: [ [subId1], [subId2, subId3] ]
+    isFitScreen: typeof window === 'undefined' || window.innerWidth >= 900, // phones start in scroll mode
+    columnLayout: [],        // e.g. [[phaseA], [phaseB, phaseC]]
     combiningSubId: null,
-    activeProjectId: null,
+    activeProjectId: null,   // root sheet shown on the board
     isFullscreen: false,
-    currentDepth: '3', // Default: Show Phases, Tracks & Slices immediately
-
-    open() {
-        enterArchitectMode('map');
-    },
-
-    close() {
-        if (this.isFullscreen) {
-            this.toggleFullscreen();
-        } else {
-            enterOperatorMode();
-        }
-    },
+    currentDepth: '3',
+    overrides: {},           // per-node open/closed overrides on top of the depth filter
+    addingTrackFor: null,
+    renamingId: null,
+    goalOpen: false,
 
     getActiveProjectObj() {
-        const activeProj = getActiveProject();
-        const root = activeProj ? getRootProject(activeProj) : (appState.projects || [])[0];
-        if (!this.activeProjectId && root) this.activeProjectId = root.id;
-        const found = (appState.projects || []).find(p => p.id === this.activeProjectId);
-        if (found && !found.parentId) return found;
-        this.activeProjectId = root ? root.id : null;
-        return root || (appState.projects || [])[0];
-    },
-
-    getSubProjects(rootId) {
-        return (appState.projects || []).filter(p => p.parentId === rootId);
-    },
-
-    getComponentProjects(subId) {
-        return (appState.projects || []).filter(p => p.parentId === subId);
-    },
-
-    populateProjectSelector() {
-        const select = document.getElementById('map-project-select');
-        if (!select) return;
-        const roots = (appState.projects || []).filter(p => !p.parentId);
-        select.innerHTML = roots.map(r => `
-            <option value="${r.id}" ${r.id === this.activeProjectId ? 'selected' : ''}>
-                ${r.title} ${r.slotRole === 'headliner' ? '★' : (r.slotRole === 'copilot' ? '⚡' : (r.isParked ? '(Parked)' : ''))}
-            </option>
-        `).join('');
+        let root = findProject(this.activeProjectId);
+        if (!root || root.parentId) {
+            root = getRootProject(getActiveProject()) || allProjects().find(p => !p.parentId) || null;
+            this.activeProjectId = root ? root.id : null;
+            this.initLayout();
+        }
+        return root;
     },
 
     switchProject(rootId) {
         this.activeProjectId = rootId;
         this.combiningSubId = null;
+        this.addingTrackFor = null;
+        this.renamingId = null;
+        this.overrides = {};
         this.initLayout();
         this.render();
     },
 
-    promptAddSubProject() {
+    initLayout() {
+        const subs = getChildren(this.activeProjectId);
+        if (subs.length <= 3) { this.columnLayout = subs.map(s => [s.id]); return; }
+        const half = Math.ceil(subs.length / 2);
+        this.columnLayout = [];
+        for (let i = 0; i < half; i++) {
+            const col = [subs[i].id];
+            if (i + half < subs.length) col.push(subs[i + half].id);
+            this.columnLayout.push(col);
+        }
+    },
+
+    // --- Inline planning --------------------------------------------------------
+    addPhaseFromBar() {
+        const input = document.getElementById('board-add-phase-input');
+        const name = input ? input.value.trim() : '';
         const root = this.getActiveProjectObj();
         if (!root) return;
-        const name = prompt(`Add a new Phase / Sub-Project inside "${root.title}":`);
-        if (!name || !name.trim()) return;
-
-        let tasksToMigrate = [];
-        if (root.tasks && root.tasks.length > 0) {
-            tasksToMigrate = [...root.tasks];
+        if (!name) { if (input) input.focus(); return; }
+        const phase = makeProject(name, root.id);
+        let moved = 0;
+        if (getChildren(root.id).length === 0 && root.tasks.length > 0) {
+            phase.tasks = root.tasks;
+            phase.activeTaskId = root.activeTaskId;
+            moved = root.tasks.length;
             root.tasks = [];
             root.activeTaskId = null;
+            if (appState.activeProjectId === root.id) appState.activeProjectId = phase.id;
         }
-
-        const newSub = {
-            id: 'proj-' + generateId(),
-            parentId: root.id,
-            title: name.trim(),
-            goal: '',
-            deadline: '',
-            notes: '',
-            retrospectiveNotes: '',
-            isParked: false,
-            totalTimeSpent: 0,
-            activeTaskId: tasksToMigrate[0]?.id || null,
-            activeMascotId: null,
-            createdAt: new Date().toISOString(),
-            completedAt: null,
-            tasks: tasksToMigrate
-        };
-
-        appState.projects.push(newSub);
-        if (!root.activePhaseId) root.activePhaseId = newSub.id;
-        this.initLayout();
+        appState.projects.push(phase);
+        if (!root.activePhaseId) root.activePhaseId = phase.id;
+        input.value = '';
         saveStateLocally();
         this.render();
+        if (moved) UI.toast(`Moved ${moved} existing cut${moved === 1 ? '' : 's'} into “${name}”`);
+        input.focus();
     },
 
-    promptAddComponentTrack(subId, e) {
+    startAddTrack(subId, e) {
         if (e) e.stopPropagation();
-        const sub = (appState.projects || []).find(p => p.id === subId);
-        if (!sub) return;
-        const name = prompt(`Add a Component Track inside "${sub.title}":`);
-        if (!name || !name.trim()) return;
+        this.addingTrackFor = this.addingTrackFor === subId ? null : subId;
+        this.overrides[subId] = true;
+        this.render();
+        const input = document.getElementById(`ts-add-track-${subId}`);
+        if (input) input.focus();
+    },
 
-        let tasksToMigrate = [];
-        if (sub.tasks && sub.tasks.length > 0) {
-            tasksToMigrate = [...sub.tasks];
+    addTrack(subId) {
+        const input = document.getElementById(`ts-add-track-${subId}`);
+        const name = input ? input.value.trim() : '';
+        const sub = findProject(subId);
+        if (!sub) return;
+        if (!name) { if (input) input.focus(); return; }
+        if (getProjectDepth(subId) >= 2) { UI.toast('Tracks are the deepest level: Sheet → Phase → Track.', { tone: 'warn' }); return; }
+        const track = makeProject(name, sub.id);
+        let moved = 0;
+        if (getChildren(sub.id).length === 0 && sub.tasks.length > 0) {
+            track.tasks = sub.tasks;
+            track.activeTaskId = sub.activeTaskId;
+            moved = sub.tasks.length;
             sub.tasks = [];
             sub.activeTaskId = null;
+            if (appState.activeProjectId === sub.id) appState.activeProjectId = track.id;
         }
-
-        const newComp = {
-            id: 'proj-' + generateId(),
-            parentId: sub.id,
-            title: name.trim(),
-            goal: '',
-            deadline: '',
-            notes: '',
-            retrospectiveNotes: '',
-            isParked: false,
-            totalTimeSpent: 0,
-            activeTaskId: tasksToMigrate[0]?.id || null,
-            activeMascotId: null,
-            createdAt: new Date().toISOString(),
-            completedAt: null,
-            tasks: tasksToMigrate
-        };
-
-        appState.projects.push(newComp);
+        appState.projects.push(track);
         saveStateLocally();
         this.render();
+        if (moved) UI.toast(`Moved ${moved} cut${moved === 1 ? '' : 's'} into track “${name}”`);
+        const again = document.getElementById(`ts-add-track-${subId}`);
+        if (again) again.focus();
     },
 
     addTaskToContainer(containerId) {
         const input = document.getElementById(`ts-add-input-${containerId}`);
         const typeSel = document.getElementById(`ts-add-type-${containerId}`);
-        const title = input?.value.trim();
-        const readiness = typeSel?.value || 'slice';
-        if (!title) return;
-
-        const container = (appState.projects || []).find(p => p.id === containerId);
+        const title = input ? input.value.trim() : '';
+        const container = findProject(containerId);
         if (!container) return;
-
+        if (!title) { if (input) input.focus(); return; }
         const root = getRootProject(container);
-        const currentOnDeck = root ? getOnDeckTasksForRoot(root.id).length : 0;
-
-        container.tasks = container.tasks || [];
-        const newTask = {
-            id: 't-' + generateId(),
-            title: title,
-            readiness: readiness,
-            isOnDeck: currentOnDeck < 3,
-            estimatedTime: readiness === 'spike' ? 20 * 60 : 0,
-            actualTime: 0,
-            isCompleted: false,
-            deadline: '',
-            notes: '',
-            createdAt: new Date().toISOString(),
-            microSteps: [],
-            lastParkedContext: null
-        };
-
-        container.tasks.push(newTask);
-        if (!container.activeTaskId) container.activeTaskId = newTask.id;
+        const railFull = root ? getOnDeckTasksForRoot(root.id).length >= 3 : true;
+        const task = makeTask(title, { readiness: typeSel ? typeSel.value : 'slice', isOnDeck: !railFull });
+        container.tasks.push(task);
+        if (!container.activeTaskId) container.activeTaskId = task.id;
         saveStateLocally();
         this.render();
+        const again = document.getElementById(`ts-add-input-${containerId}`);
+        if (again) again.focus();
     },
 
     setActivePhase(subId, e) {
         if (e) e.stopPropagation();
         const root = this.getActiveProjectObj();
         if (!root) return;
-        root.activePhaseId = subId;
-
-        const leaves = getLeafProjects(subId);
-        if (leaves.length > 0) {
-            appState.activeProjectId = leaves[0].id;
-        } else {
-            appState.activeProjectId = subId;
+        root.activePhaseId = root.activePhaseId === subId ? null : subId;
+        if (root.activePhaseId && getRootProject(getActiveProject()) === root) {
+            const leaves = getLeafProjects(subId);
+            const pick = leaves.find(l => (l.tasks || []).some(t => !t.isCompleted)) || leaves[0];
+            if (pick) appState.activeProjectId = pick.id;
         }
         saveStateLocally();
         this.render();
     },
 
-    initLayout() {
-        const subs = this.getSubProjects(this.activeProjectId);
-        if (subs.length <= 2) {
-            this.columnLayout = subs.map(s => [s.id]);
-            return;
-        }
-        const half = Math.ceil(subs.length / 2);
-        const newLayout = [];
-        for (let i = 0; i < half; i++) {
-            const col = [subs[i].id];
-            if (i + half < subs.length) col.push(subs[i + half].id);
-            newLayout.push(col);
-        }
-        this.columnLayout = newLayout;
+    startRename(id, e) {
+        if (e) e.stopPropagation();
+        this.renamingId = id;
+        this.render();
+        const input = document.getElementById(`ts-rename-${id}`);
+        if (input) { input.focus(); input.select(); }
     },
 
-    render() {
+    commitRename(id) {
+        if (this.renamingId !== id) return;
+        const input = document.getElementById(`ts-rename-${id}`);
+        const node = findProject(id);
+        const val = input ? input.value.trim() : '';
+        this.renamingId = null;
+        if (node && val && val !== node.title) { node.title = val; saveStateLocally(); }
+        this.render();
+    },
+
+    cancelRename() {
+        this.renamingId = null;
+        this.render();
+    },
+
+    renameKey(e, id) {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); this.commitRename(id); }
+        if (e.key === 'Escape') { e.preventDefault(); this.cancelRename(); }
+    },
+
+    async deleteNode(id, e) {
+        if (e) e.stopPropagation();
+        const node = findProject(id);
+        if (!node) return;
+        const desc = getAllDescendants(id);
+        const cuts = [node, ...desc].reduce((a, p) => a + (p.tasks || []).length, 0);
+        const ok = await UI.confirmAction({
+            title: `Delete “${node.title}”?`,
+            body: `Removes this ${getProjectDepth(id) === 1 ? 'phase' : 'track'}${desc.length ? ` with ${desc.length} track${desc.length === 1 ? '' : 's'}` : ''} and ${cuts} cut${cuts === 1 ? '' : 's'}. Logged time stays in the Tally Ledger.`,
+            confirmLabel: 'Delete',
+            tone: 'alert'
+        });
+        if (!ok) return;
+        const ids = new Set([id, ...desc.map(d => d.id)]);
+        if (isPlaying && ids.has(appState.activeTimerSession.projectId)) pauseTimer({});
+        appState.projects = appState.projects.filter(p => !ids.has(p.id));
         const root = this.getActiveProjectObj();
-        const stage = document.getElementById('map-visualizer-stage');
-        if (!stage || !root) return;
-
-        this.populateProjectSelector();
-
-        const onDeckPill = document.getElementById('map-ondeck-pill');
-        if (onDeckPill) {
-            const count = getOnDeckTasksForRoot(root.id).length;
-            onDeckPill.textContent = `⭐ On Deck: ${count}/3`;
-        }
-
-        const goalTooltipText = document.getElementById('map-goal-tooltip-text');
-        const goalBtn = document.getElementById('map-goal-btn');
-        const goalStr = root.goal || 'No North Star Goal defined for this project.';
-        if (goalTooltipText) goalTooltipText.textContent = goalStr;
-        if (goalBtn) goalBtn.setAttribute('title', goalStr);
-
-        this.updateFitScreenUI();
-
-        stage.innerHTML = '';
-        const container = document.createElement('div');
-        container.className = `ts-columns-container ${this.isFitScreen ? 'fit-screen' : 'scroll-mode'}`;
-        container.id = 'tsBoardContainer';
-
-        const subs = this.getSubProjects(root.id);
-
-        if (subs.length === 0) {
-            container.innerHTML = `
-                <div class="ts-board-column" style="flex: 1; max-width: 580px; margin: auto;">
-                    <div class="ts-subproject-tile active-phase-tile">
-                        <div class="ts-tile-header">
-                            <span class="ts-tile-title font-bold text-[#38bdf8]">${root.title} — Slices</span>
-                            <span class="badge font-mono-code text-[10px] bg-white/10 px-2 py-0.5 rounded text-slate-300">${(root.tasks || []).length} slices</span>
-                        </div>
-                        <div class="ts-tile-body">
-                            ${this.renderTaskListHTML(root.tasks || [], root.id)}
-                            ${this.renderInlineTaskAdderHTML(root.id)}
-                        </div>
-                    </div>
-                </div>
-            `;
-            stage.appendChild(container);
-            safeCreateIcons();
-            return;
-        }
-
-        // Sync columnLayout if sub-projects were added or removed
-        const validSubIds = new Set(subs.map(s => s.id));
-        this.columnLayout = this.columnLayout
-            .map(col => col.filter(id => validSubIds.has(id)))
-            .filter(col => col.length > 0);
-        const placedIds = new Set(this.columnLayout.flat());
-        subs.forEach(s => {
-            if (!placedIds.has(s.id)) this.columnLayout.push([s.id]);
-        });
-
-        this.columnLayout.forEach((colSubIds, colIndex) => {
-            const col = document.createElement('div');
-            col.className = 'ts-board-column';
-            col.setAttribute('data-col-index', colIndex);
-
-            col.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                col.classList.add('drop-target');
-            });
-            col.addEventListener('dragleave', () => col.classList.remove('drop-target'));
-            col.addEventListener('drop', (e) => {
-                e.preventDefault();
-                col.classList.remove('drop-target');
-                const draggedId = e.dataTransfer.getData('text/plain');
-                if (draggedId) TreeScopeEngine.moveSubProjectToColumn(draggedId, colIndex);
-            });
-
-            col.addEventListener('click', () => {
-                if (TreeScopeEngine.combiningSubId) {
-                    TreeScopeEngine.moveSubProjectToColumn(TreeScopeEngine.combiningSubId, colIndex);
-                    TreeScopeEngine.combiningSubId = null;
-                    TreeScopeEngine.render();
-                }
-            });
-
-            colSubIds.forEach(subId => {
-                const sub = subs.find(s => s.id === subId);
-                if (!sub) return;
-
-                const comps = TreeScopeEngine.getComponentProjects(sub.id);
-                let taskCount = (sub.tasks || []).length;
-                comps.forEach(c => { taskCount += (c.tasks || []).length; });
-                const isStacked = colSubIds.length > 1;
-                const isActivePhase = root.activePhaseId === sub.id;
-
-                const tile = document.createElement('div');
-                tile.className = `ts-subproject-tile ${isActivePhase ? 'active-phase-tile' : ''} ${TreeScopeEngine.combiningSubId === sub.id ? 'combine-source' : ''}`;
-                tile.id = `ts-sub-tile-${sub.id}`;
-
-                const header = document.createElement('div');
-                header.className = 'ts-tile-header';
-                header.draggable = true;
-
-                header.addEventListener('dragstart', (e) => {
-                    e.dataTransfer.setData('text/plain', sub.id);
-                    tile.style.opacity = '0.5';
-                });
-                header.addEventListener('dragend', () => { tile.style.opacity = '1'; });
-
-                header.innerHTML = `
-                    <div class="flex items-center gap-2 overflow-hidden">
-                        <span class="text-[#38bdf8] text-xs cursor-pointer select-none" onclick="TreeScopeEngine.toggleSubTile('${sub.id}', event)">▼</span>
-                        <span class="text-xs font-bold ${isActivePhase ? 'text-emerald-300' : 'text-[#38bdf8]'} truncate" title="${sub.title}">${sub.title}</span>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button onclick="TreeScopeEngine.setActivePhase('${sub.id}', event)" title="Set as Active Phase" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${isActivePhase ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50' : 'bg-white/5 hover:bg-white/10 text-slate-400 border border-white/10'}">
-                            ${isActivePhase ? '● Active' : 'Focus'}
-                        </button>
-                        <button onclick="TreeScopeEngine.promptAddComponentTrack('${sub.id}', event)" title="Add Component Track" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#1e2d4a] text-[10px] text-slate-300 border border-white/10 cursor-pointer">+ Track</button>
-                        <span class="text-[10px] font-mono-code font-bold px-1.5 py-0.2 rounded bg-white/10 text-slate-400">${taskCount}</span>
-                        ${isStacked ? `
-                            <button class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#1e2d4a] text-[10px] text-slate-300 border border-white/10 cursor-pointer" onclick="TreeScopeEngine.separateSubProject('${sub.id}', event)" title="Separate">⤢</button>
-                        ` : `
-                            <button class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#1e2d4a] text-[10px] text-slate-300 border border-white/10 cursor-pointer" onclick="TreeScopeEngine.startCombine('${sub.id}', event)" title="Stack with another column">⤹</button>
-                        `}
-                    </div>
-                `;
-                tile.appendChild(header);
-
-                const body = document.createElement('div');
-                body.className = 'ts-tile-body';
-                body.id = `ts-sub-body-${sub.id}`;
-
-                if (comps.length === 0) {
-                    body.innerHTML = `
-                        ${TreeScopeEngine.renderTaskListHTML(sub.tasks || [], sub.id)}
-                        ${TreeScopeEngine.renderInlineTaskAdderHTML(sub.id)}
-                    `;
-                } else {
-                    comps.forEach(comp => {
-                        const compTasks = comp.tasks || [];
-                        const compNode = document.createElement('div');
-                        compNode.className = 'ts-tree-node ts-comp-node';
-                        compNode.id = `ts-comp-node-${comp.id}`;
-
-                        compNode.innerHTML = `
-                            <div class="ts-tree-row" onclick="TreeScopeEngine.toggleCompNode('${comp.id}', event)">
-                                <span class="text-[#94a3b8] text-[10px] select-none ts-comp-toggle">▼</span>
-                                <span class="text-[#818cf8] font-bold text-xs truncate" title="${comp.title}">📦 ${comp.title}</span>
-                                <span class="text-[10px] font-mono-code px-1.5 py-0.2 rounded bg-white/5 text-slate-400 ml-auto">${compTasks.length}</span>
-                            </div>
-                            <div class="ts-tree-children ts-comp-children" id="ts-comp-children-${comp.id}">
-                                ${TreeScopeEngine.renderTaskListHTML(compTasks, comp.id)}
-                                ${TreeScopeEngine.renderInlineTaskAdderHTML(comp.id)}
-                            </div>
-                        `;
-                        body.appendChild(compNode);
-                    });
-                }
-
-                tile.appendChild(body);
-                col.appendChild(tile);
-            });
-
-            container.appendChild(col);
-        });
-
-        stage.appendChild(container);
-        const depthVal = document.getElementById('map-depth-select')?.value || this.currentDepth || '3';
-        this.applyDepthFilter(depthVal);
-        safeCreateIcons();
-    },
-
-    renderInlineTaskAdderHTML(containerId) {
-        return `
-            <div class="mt-2 pt-2 border-t border-white/10 flex items-center gap-1.5" onclick="event.stopPropagation()">
-                <input type="text" id="ts-add-input-${containerId}" onkeydown="if(event.key==='Enter') TreeScopeEngine.addTaskToContainer('${containerId}')" class="flex-1 bg-[#0b1120] border border-[#263554] rounded-lg px-2.5 py-1.5 text-[11px] text-slate-100 placeholder-slate-500 outline-none focus:border-[#38bdf8]" placeholder="+ Add slice or boulder...">
-                <select id="ts-add-type-${containerId}" class="bg-[#0b1120] border border-[#263554] rounded-lg px-1.5 py-1.5 text-[10px] font-bold text-slate-300 outline-none">
-                    <option value="slice">⚡</option>
-                    <option value="spike">🔍</option>
-                    <option value="boulder">🐘</option>
-                </select>
-                <button onclick="TreeScopeEngine.addTaskToContainer('${containerId}')" class="px-2.5 py-1.5 bg-[#1e2d4a] hover:bg-[#2a3f66] text-[#38bdf8] rounded-lg text-[11px] font-bold cursor-pointer">Add</button>
-            </div>
-        `;
-    },
-
-    renderTaskListHTML(tasks, containerId) {
-        if (!tasks || tasks.length === 0) {
-            return `<div class="p-2 text-[11px] text-slate-500 italic">No slices yet — add one below.</div>`;
-        }
-
-        return tasks.map(t => {
-            const microsteps = t.microSteps || [];
-            const rType = getTaskReadiness(t);
-            const rIcon = rType === 'spike' ? '🔍' : (rType === 'boulder' ? '🐘' : '⚡');
-
-            return `
-                <div class="ts-tree-node ts-task-node my-1" id="ts-task-node-${t.id}">
-                    <div class="ts-tree-row" onclick="TreeScopeEngine.toggleTaskNode('${t.id}', event)">
-                        <span class="text-[#94a3b8] text-[9px] select-none ts-task-toggle">▼</span>
-                        <span class="text-xs font-semibold truncate ${t.isCompleted ? 'line-through text-slate-500' : 'text-slate-100'}" title="${t.title}">${rIcon} ${t.title}</span>
-                        <div class="flex items-center gap-1 ml-auto shrink-0">
-                            ${!t.isCompleted ? `
-                                <button onclick="toggleTaskOnDeck('${containerId}', '${t.id}', event)" title="${t.isOnDeck ? 'On Deck (Click to unstar)' : 'Put On Deck (Max 3)'}" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${t.isOnDeck ? 'bg-amber-500/25 text-amber-300 border border-amber-400/50' : 'bg-white/5 text-slate-400 hover:text-amber-300'}">★</button>
-                                <button onclick="event.stopPropagation(); openTaskSlicerModal('${containerId}', '${t.id}')" title="Slice into smaller tasks" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 text-[10px] cursor-pointer">🔪</button>
-                                <button onclick="TreeScopeEngine.focusTask('${containerId}', '${t.id}', event)" title="Execute in Operator Mode" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/35 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 cursor-pointer">🎯</button>
-                            ` : ''}
-                        </div>
-                    </div>
-                    <div class="ts-tree-children ts-task-children space-y-1" id="ts-task-children-${t.id}">
-                        ${t.notes ? `<div class="text-[10px] text-slate-400 italic mb-1 leading-snug">${t.notes}</div>` : ''}
-                        ${microsteps.map((m) => `
-                            <label class="ts-microtask-item ${m.isCompleted ? 'checked' : ''}">
-                                <input type="checkbox" ${m.isCompleted ? 'checked' : ''} onchange="TreeScopeEngine.toggleMicroStep('${containerId}', '${t.id}', '${m.id}', this.checked)">
-                                <span>${m.title}</span>
-                            </label>
-                        `).join('')}
-                    </div>
-                </div>
-            `;
-        }).join('');
-    },
-
-    toggleFitScreen() {
-        this.isFitScreen = !this.isFitScreen;
-        this.updateFitScreenUI();
-        const container = document.getElementById('tsBoardContainer');
-        if (container) {
-            container.className = `ts-columns-container ${this.isFitScreen ? 'fit-screen' : 'scroll-mode'}`;
-        }
-    },
-
-    updateFitScreenUI() {
-        const btn = document.getElementById('map-toggle-fit-btn');
-        const dot = document.getElementById('map-fit-dot');
-        if (dot) {
-            dot.className = this.isFitScreen
-                ? "w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] transition-all"
-                : "w-2 h-2 rounded-full bg-slate-500 shadow-none transition-all";
-        }
-        if (btn) {
-            btn.className = this.isFitScreen
-                ? "px-2.5 py-1 bg-[#182236] text-[#38bdf8] border border-[#38bdf8] rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                : "px-2.5 py-1 bg-[#131c31] text-slate-400 border border-[#263554] rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer";
-        }
-    },
-
-    toggleFullscreen() {
-        const container = document.getElementById('view-map-container');
-        if (!container) return;
-        this.isFullscreen = !this.isFullscreen;
-        container.classList.toggle('map-fullscreen', this.isFullscreen);
-
-        const label = document.getElementById('map-fullscreen-label');
-        const icon = document.getElementById('map-fullscreen-icon');
-        if (label) label.textContent = this.isFullscreen ? "Exit" : "Fullscreen";
-        if (icon) icon.setAttribute('data-lucide', this.isFullscreen ? "minimize-2" : "maximize-2");
-        safeCreateIcons();
-    },
-
-    autoStackColumns() {
-        const subs = this.getSubProjects(this.activeProjectId);
-        const half = Math.ceil(subs.length / 2);
-        const newLayout = [];
-        for (let i = 0; i < half; i++) {
-            const col = [subs[i].id];
-            if (i + half < subs.length) col.push(subs[i + half].id);
-            newLayout.push(col);
-        }
-        this.columnLayout = newLayout;
+        if (root && ids.has(root.activePhaseId)) root.activePhaseId = null;
+        if (!findProject(appState.activeProjectId)) appState.activeProjectId = root ? (getLeafProjects(root.id)[0] || root).id : null;
+        saveStateLocally();
         this.render();
-    },
-
-    resetLayout() {
-        this.combiningSubId = null;
-        const subs = this.getSubProjects(this.activeProjectId);
-        this.columnLayout = subs.map(s => [s.id]);
-        this.render();
-    },
-
-    moveSubProjectToColumn(subId, targetColIndex) {
-        this.columnLayout = this.columnLayout.map(col => col.filter(id => id !== subId)).filter(col => col.length > 0);
-        if (this.columnLayout[targetColIndex]) {
-            this.columnLayout[targetColIndex].push(subId);
-        } else {
-            this.columnLayout.push([subId]);
-        }
-        this.render();
-    },
-
-    separateSubProject(subId, event) {
-        if (event) event.stopPropagation();
-        this.columnLayout = this.columnLayout.map(col => col.filter(id => id !== subId)).filter(col => col.length > 0);
-        this.columnLayout.push([subId]);
-        this.render();
-    },
-
-    startCombine(subId, event) {
-        if (event) event.stopPropagation();
-        this.combiningSubId = (this.combiningSubId === subId) ? null : subId;
-        this.render();
-    },
-
-    applyDepthFilter(depth) {
-        this.currentDepth = depth;
-        const bodies = document.querySelectorAll('.ts-tile-body');
-        const compChildren = document.querySelectorAll('.ts-comp-children');
-        const taskChildren = document.querySelectorAll('.ts-task-children');
-
-        if (depth === '1' || depth === 'collapse') {
-            bodies.forEach(el => el.style.display = 'none');
-            compChildren.forEach(el => el.style.display = 'none');
-            taskChildren.forEach(el => el.style.display = 'none');
-        } else if (depth === '2') {
-            bodies.forEach(el => el.style.display = 'flex');
-            compChildren.forEach(el => el.style.display = 'none');
-            taskChildren.forEach(el => el.style.display = 'none');
-        } else if (depth === '3') {
-            bodies.forEach(el => el.style.display = 'flex');
-            compChildren.forEach(el => el.style.display = 'block');
-            taskChildren.forEach(el => el.style.display = 'none');
-        } else if (depth === '4' || depth === 'all') {
-            bodies.forEach(el => el.style.display = 'flex');
-            compChildren.forEach(el => el.style.display = 'block');
-            taskChildren.forEach(el => el.style.display = 'block');
-        }
-    },
-
-    toggleSubTile(subId, e) {
-        if (e) e.stopPropagation();
-        const b = document.getElementById(`ts-sub-body-${subId}`);
-        if (!b) return;
-        b.style.display = b.style.display === 'none' ? 'flex' : 'none';
-    },
-
-    toggleCompNode(compId, e) {
-        if (e) e.stopPropagation();
-        const c = document.getElementById(`ts-comp-children-${compId}`);
-        if (!c) return;
-        c.style.display = c.style.display === 'none' ? 'block' : 'none';
-    },
-
-    toggleTaskNode(taskId, e) {
-        if (e) e.stopPropagation();
-        const t = document.getElementById(`ts-task-children-${taskId}`);
-        if (!t) return;
-        t.style.display = t.style.display === 'none' ? 'block' : 'none';
     },
 
     toggleMicroStep(projectId, taskId, stepId, isChecked) {
-        const p = (appState.projects || []).find(x => x.id === projectId);
-        if (!p) return;
-        const task = (p.tasks || []).find(t => t.id === taskId);
-        if (!task) return;
-        const step = (task.microSteps || []).find(ms => ms.id === stepId);
-        if (step) step.isCompleted = isChecked;
+        const task = findTask(projectId, taskId);
+        const step = task ? task.microSteps.find(m => m.id === stepId) : null;
+        if (!step) return;
+        step.isCompleted = isChecked;
         saveStateLocally();
     },
 
     focusTask(projectId, taskId, e) {
         if (e) e.stopPropagation();
         if (this.isFullscreen) this.toggleFullscreen();
+        const p = findProject(projectId);
+        if (!p) return;
         appState.activeProjectId = projectId;
-        const p = (appState.projects || []).find(x => x.id === projectId);
-        if (p) {
-            p.activeTaskId = taskId;
-            const root = getRootProject(p);
-            if (root && p.id !== root.id) root.activePhaseId = p.id;
+        p.activeTaskId = taskId;
+        const root = getRootProject(p);
+        const phase = getPhaseOf(p);
+        if (root && phase) root.activePhaseId = phase.id;
+        if (root && (root.isParked || root.completedAt)) {
+            UI.toast('That sheet is in the Flat File. Promote it in the Vault to work on it.', { tone: 'warn', duration: 4500 });
+            saveStateLocally();
+            return;
         }
         saveStateLocally();
         enterOperatorMode();
+    },
+
+    toggleGoal() {
+        this.goalOpen = !this.goalOpen;
+        this.render();
+    },
+
+    // --- Visibility ---------------------------------------------------------
+    isOpen(id, level) {
+        if (Object.prototype.hasOwnProperty.call(this.overrides, id)) return this.overrides[id];
+        return Number(this.currentDepth) >= level;
+    },
+
+    toggleNode(id, level, e) {
+        if (e) e.stopPropagation();
+        this.overrides[id] = !this.isOpen(id, level);
+        this.render();
+    },
+
+    applyDepthFilter(depth) {
+        this.currentDepth = String(depth);
+        this.overrides = {};
+        this.render();
+    },
+
+    // --- Rendering ------------------------------------------------------------
+    render() {
+        const stage = document.getElementById('board-stage');
+        const root = this.getActiveProjectObj();
+        if (!stage) return;
+        this.populateProjectSelector();
+        const depthSel = document.getElementById('board-depth-select');
+        if (depthSel) depthSel.value = this.currentDepth;
+        if (!root) {
+            stage.innerHTML = `<div class="empty-note">No sheets yet. Create one in the Flat File Vault.</div>`;
+            return;
+        }
+        const pill = document.getElementById('board-rail-pill');
+        if (pill) pill.textContent = `★ Rail ${getOnDeckTasksForRoot(root.id).length}/3`;
+        const goalPanel = document.getElementById('board-goal-panel');
+        if (goalPanel) {
+            goalPanel.classList.toggle('hidden', !this.goalOpen);
+            goalPanel.innerHTML = `<span class="label-mono">North Star · </span>${esc(root.goal || 'No North Star set. Add one with the gear on the Operator Sheet GPS card.')}`;
+        }
+        this.updateFitScreenUI();
+
+        const subs = getChildren(root.id);
+        const container = document.createElement('div');
+        container.className = `ts-columns-container ${this.isFitScreen ? 'fit-screen' : 'scroll-mode'} ${root.activePhaseId ? 'board-has-active' : ''}`;
+        container.id = 'tsBoardContainer';
+
+        if (subs.length === 0) {
+            container.innerHTML = `
+                <div class="ts-board-column" style="flex:1;max-width:620px;margin:0 auto">
+                    <div class="ts-tile">
+                        <div class="ts-tile-header" style="cursor:default">
+                            <div class="min-w-0"><div class="ts-phase-index">ROOT SHEET</div><div class="ts-phase-title">${esc(root.title)}</div></div>
+                            <span class="ts-count">${root.tasks.length} cuts</span>
+                        </div>
+                        <div class="ts-tile-body">
+                            <p class="text-xs text-muted">Single-track sheet. Add a phase in the bar above to split it into stages; these cuts move into the first phase.</p>
+                            ${this.taskListHTML(root.tasks, root.id)}
+                            ${this.adderHTML(root.id)}
+                        </div>
+                    </div>
+                </div>`;
+            stage.innerHTML = '';
+            stage.appendChild(container);
+            this.bindInlineKeys(stage);
+            safeCreateIcons();
+            return;
+        }
+
+        const valid = new Set(subs.map(s => s.id));
+        this.columnLayout = this.columnLayout.map(col => col.filter(id => valid.has(id))).filter(col => col.length);
+        const placed = new Set(this.columnLayout.flat());
+        subs.forEach(s => { if (!placed.has(s.id)) this.columnLayout.push([s.id]); });
+
+        this.columnLayout.forEach((colIds, colIndex) => {
+            const col = document.createElement('div');
+            col.className = 'ts-board-column';
+            col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('drop-target'); });
+            col.addEventListener('dragleave', () => col.classList.remove('drop-target'));
+            col.addEventListener('drop', e => {
+                e.preventDefault();
+                col.classList.remove('drop-target');
+                const id = e.dataTransfer.getData('text/plain');
+                if (id) TreeScopeEngine.moveSubProjectToColumn(id, colIndex);
+            });
+            col.addEventListener('click', () => {
+                if (TreeScopeEngine.combiningSubId) {
+                    TreeScopeEngine.moveSubProjectToColumn(TreeScopeEngine.combiningSubId, colIndex);
+                    TreeScopeEngine.combiningSubId = null;
+                }
+            });
+            colIds.forEach(subId => {
+                const sub = subs.find(s => s.id === subId);
+                if (sub) col.appendChild(this.phaseTile(sub, subs.indexOf(sub), root, colIds.length > 1));
+            });
+            container.appendChild(col);
+        });
+
+        stage.innerHTML = '';
+        stage.appendChild(container);
+        this.bindInlineKeys(stage);
+        safeCreateIcons();
+    },
+
+    phaseTile(sub, index, root, isStacked) {
+        const tracks = getChildren(sub.id);
+        const isActive = root.activePhaseId === sub.id;
+        const count = [sub, ...tracks].reduce((a, p) => a + (p.tasks || []).length, 0);
+        const done = [sub, ...tracks].reduce((a, p) => a + (p.tasks || []).filter(t => t.isCompleted).length, 0);
+        const open = this.isOpen(sub.id, 2);
+
+        const tile = document.createElement('div');
+        tile.className = `ts-tile ${isActive ? 'is-active-phase' : ''} ${this.combiningSubId === sub.id ? 'combine-source' : ''}`;
+        const header = document.createElement('div');
+        header.className = 'ts-tile-header';
+        header.draggable = this.renamingId !== sub.id;
+        header.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', sub.id); tile.style.opacity = '0.5'; });
+        header.addEventListener('dragend', () => { tile.style.opacity = '1'; });
+        header.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="ts-caret ${open ? '' : 'is-closed'}" role="button" tabindex="0" onclick="TreeScopeEngine.toggleNode('${sub.id}', 2, event)" aria-label="Toggle phase">▼</span>
+                <div class="min-w-0">
+                    <div class="ts-phase-index">PHASE ${phaseIndexLabel(index)} · <span class="mono">${done}/${count}</span></div>
+                    ${this.renamingId === sub.id
+                        ? `<input id="ts-rename-${sub.id}" class="field field-sm" value="${esc(sub.title)}" maxlength="80" onkeydown="TreeScopeEngine.renameKey(event, '${sub.id}')" onblur="TreeScopeEngine.commitRename('${sub.id}')" onclick="event.stopPropagation()">`
+                        : `<div class="ts-phase-title" title="${esc(sub.title)}" ondblclick="TreeScopeEngine.startRename('${sub.id}', event)">${esc(sub.title)}</div>`}
+                </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                <button class="ts-mini-btn ${isActive ? 'is-active' : ''}" onclick="TreeScopeEngine.setActivePhase('${sub.id}', event)" title="${isActive ? 'Active phase (click to clear)' : 'Mark as the active phase'}">${isActive ? '● Active' : '○'}</button>
+                <button class="ts-mini-btn" onclick="TreeScopeEngine.startAddTrack('${sub.id}', event)" title="Add a component track">+ Track</button>
+                <button class="ts-mini-btn" onclick="TreeScopeEngine.startRename('${sub.id}', event)" title="Rename phase">✎</button>
+                <button class="ts-mini-btn" onclick="${isStacked ? `TreeScopeEngine.separateSubProject('${sub.id}', event)` : `TreeScopeEngine.startCombine('${sub.id}', event)`}" title="${isStacked ? 'Give this phase its own column' : 'Stack under another column (then click a column)'}">${isStacked ? '⤢' : '⤓'}</button>
+                <button class="ts-mini-btn" onclick="TreeScopeEngine.deleteNode('${sub.id}', event)" title="Delete phase">×</button>
+            </div>`;
+        tile.appendChild(header);
+
+        const body = document.createElement('div');
+        body.className = 'ts-tile-body';
+        if (!open) body.style.display = 'none';
+        let html = '';
+        if (this.addingTrackFor === sub.id) {
+            html += `
+                <div class="inline-adder" style="border-top:0;margin-top:0;padding-top:0" onclick="event.stopPropagation()">
+                    <input id="ts-add-track-${sub.id}" class="field" placeholder="New track name…" maxlength="80" data-enter="TreeScopeEngine.addTrack('${sub.id}')" data-escape="TreeScopeEngine.startAddTrack('${sub.id}')">
+                    <button class="btn btn-sm" onclick="TreeScopeEngine.addTrack('${sub.id}')">Add track</button>
+                </div>`;
+        }
+        if (tracks.length === 0) {
+            if (this.isOpen(sub.id + ':cuts', 3)) {
+                html += this.taskListHTML(sub.tasks, sub.id) + this.adderHTML(sub.id);
+            } else {
+                html += `<button class="ts-tree-row w-full text-left text-xs text-muted" onclick="TreeScopeEngine.toggleNode('${sub.id}:cuts', 3, event)">${sub.tasks.length} cuts · show</button>`;
+            }
+        } else {
+            tracks.forEach(track => {
+                const tOpen = this.isOpen(track.id, 3);
+                const left = track.tasks.filter(t => !t.isCompleted).length;
+                html += `
+                    <div class="ts-comp-node">
+                        <div class="ts-tree-row" onclick="TreeScopeEngine.toggleNode('${track.id}', 3, event)">
+                            <span class="ts-caret ${tOpen ? '' : 'is-closed'}">▼</span>
+                            ${this.renamingId === track.id
+                                ? `<input id="ts-rename-${track.id}" class="field field-sm" value="${esc(track.title)}" maxlength="80" onkeydown="TreeScopeEngine.renameKey(event, '${track.id}')" onblur="TreeScopeEngine.commitRename('${track.id}')" onclick="event.stopPropagation()">`
+                                : `<span class="ts-track-title" title="${esc(track.title)}">${esc(track.title)}</span>`}
+                            <span class="ts-count ml-auto">${left} open</span>
+                            <button class="ts-mini-btn" onclick="TreeScopeEngine.startRename('${track.id}', event)" title="Rename track">✎</button>
+                            <button class="ts-mini-btn" onclick="TreeScopeEngine.deleteNode('${track.id}', event)" title="Delete track">×</button>
+                        </div>
+                        <div class="ts-tree-children" ${tOpen ? '' : 'style="display:none"'}>
+                            ${this.taskListHTML(track.tasks, track.id)}
+                            ${this.adderHTML(track.id)}
+                        </div>
+                    </div>`;
+            });
+            if (sub.tasks.length) {
+                html += `<div class="label-mono mt-1">Loose cuts in this phase</div>${this.taskListHTML(sub.tasks, sub.id)}`;
+            }
+        }
+        body.innerHTML = html;
+        tile.appendChild(body);
+        return tile;
+    },
+
+    adderHTML(containerId) {
+        return `
+            <div class="inline-adder" onclick="event.stopPropagation()">
+                <input id="ts-add-input-${containerId}" class="field" placeholder="+ Add cut…" maxlength="200" data-enter="TreeScopeEngine.addTaskToContainer('${containerId}')">
+                <select id="ts-add-type-${containerId}" class="field" aria-label="Readiness" title="Readiness">
+                    <option value="slice">⚡</option>
+                    <option value="spike">🔍</option>
+                    <option value="boulder">🐘</option>
+                </select>
+                <button class="btn btn-sm" onclick="TreeScopeEngine.addTaskToContainer('${containerId}')">Add</button>
+            </div>`;
+    },
+
+    taskListHTML(tasks, containerId) {
+        if (!tasks || tasks.length === 0) return `<div class="text-[11px] text-muted italic px-1 py-1">No cuts yet.</div>`;
+        const activeTask = getActiveTask();
+        return tasks.map(t => {
+            const icon = { slice: '⚡', spike: '🔍', boulder: '🐘' }[getTaskReadiness(t)];
+            const hasDetail = (t.microSteps || []).length > 0 || (t.notes || '').trim();
+            const open = hasDetail && this.isOpen(t.id, 4);
+            const isDial = activeTask && activeTask.id === t.id;
+            return `
+                <div class="ts-task-node">
+                    <div class="ts-tree-row" onclick="${hasDetail ? `TreeScopeEngine.toggleNode('${t.id}', 4, event)` : 'event.stopPropagation()'}">
+                        <span class="ts-caret ${open ? '' : 'is-closed'}" style="${hasDetail ? '' : 'visibility:hidden'}">▼</span>
+                        <span class="ts-task-title ${t.isCompleted ? 'is-done' : ''}" title="${esc(t.title)}">${icon} ${esc(t.title)}</span>
+                        <span class="flex items-center gap-1 ml-auto shrink-0">
+                            ${isDial ? '<span class="tag tag-slice" title="On the Drafting Dial">dial</span>' : ''}
+                            ${!t.isCompleted ? `
+                                <button class="ts-mini-btn ${t.isOnDeck ? 'is-pinned' : ''}" onclick="toggleTaskOnDeck('${containerId}', '${t.id}', event)" title="${t.isOnDeck ? 'Unpin from the Front Rail' : 'Pin to the Front Rail (max 3)'}">★</button>
+                                <button class="ts-mini-btn" onclick="event.stopPropagation(); openTaskSlicerModal('${containerId}', '${t.id}')" title="Slice It">✂</button>
+                                <button class="ts-mini-btn" onclick="TreeScopeEngine.focusTask('${containerId}', '${t.id}', event)" title="Load onto the Drafting Dial">🎯</button>
+                            ` : '<span class="mini-stamp">Tallied</span>'}
+                        </span>
+                    </div>
+                    ${open ? `
+                    <div class="ts-tree-children">
+                        ${(t.notes || '').trim() ? `<div class="ts-note">${esc(t.notes)}</div>` : ''}
+                        ${(t.microSteps || []).map(m => `
+                            <label class="ts-microtask-item ${m.isCompleted ? 'checked' : ''}" onclick="event.stopPropagation()">
+                                <input type="checkbox" class="check" ${m.isCompleted ? 'checked' : ''} onchange="TreeScopeEngine.toggleMicroStep('${containerId}', '${t.id}', '${m.id}', this.checked); this.parentElement.classList.toggle('checked', this.checked)">
+                                <span>${esc(m.title)}</span>
+                            </label>`).join('')}
+                    </div>` : ''}
+                </div>`;
+        }).join('');
+    },
+
+    bindInlineKeys(scope) {
+        scope.querySelectorAll('[data-enter]').forEach(input => {
+            input.addEventListener('keydown', e => {
+                if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); new Function(input.dataset.enter)(); }
+                if (e.key === 'Escape' && input.dataset.escape) { e.preventDefault(); e.stopPropagation(); new Function(input.dataset.escape)(); }
+            });
+        });
+    },
+
+    populateProjectSelector() {
+        const select = document.getElementById('board-project-select');
+        if (!select) return;
+        const roots = allProjects().filter(p => !p.parentId);
+        const tag = r => r.slotRole === 'headliner' ? ' ★ Headliner' : r.slotRole === 'copilot' ? ' · Co-Pilot' : r.completedAt ? ' (As-Built)' : r.isParked ? ' (Flat File)' : '';
+        select.innerHTML = roots.map(r => `<option value="${r.id}" ${r.id === this.activeProjectId ? 'selected' : ''}>${esc(r.title)}${tag(r)}</option>`).join('');
+    },
+
+    toggleFitScreen() {
+        this.isFitScreen = !this.isFitScreen;
+        this.render();
+    },
+
+    updateFitScreenUI() {
+        const btn = document.getElementById('board-fit-btn');
+        if (btn) {
+            btn.textContent = this.isFitScreen ? 'Fit ●' : 'Scroll';
+            btn.title = this.isFitScreen ? 'Columns fit the screen (click to scroll horizontally)' : 'Columns scroll horizontally (click to fit)';
+        }
+    },
+
+    toggleFullscreen() {
+        const container = document.getElementById('view-board-container');
+        if (!container) return;
+        this.isFullscreen = !this.isFullscreen;
+        container.classList.toggle('board-fullscreen', this.isFullscreen);
+        const icon = document.getElementById('board-fs-icon');
+        if (icon) { icon.setAttribute('data-lucide', this.isFullscreen ? 'minimize-2' : 'maximize-2'); safeCreateIcons(); }
+    },
+
+    autoStackColumns() {
+        const subs = getChildren(this.activeProjectId);
+        const half = Math.ceil(subs.length / 2);
+        this.columnLayout = [];
+        for (let i = 0; i < half; i++) {
+            const col = [subs[i].id];
+            if (i + half < subs.length) col.push(subs[i + half].id);
+            this.columnLayout.push(col);
+        }
+        this.render();
+    },
+
+    resetLayout() {
+        this.combiningSubId = null;
+        this.columnLayout = getChildren(this.activeProjectId).map(s => [s.id]);
+        this.render();
+    },
+
+    moveSubProjectToColumn(subId, targetColIndex) {
+        const target = this.columnLayout[targetColIndex];
+        this.columnLayout = this.columnLayout.map(col => col.filter(id => id !== subId));
+        if (target) target.push(subId); else this.columnLayout.push([subId]);
+        this.columnLayout = this.columnLayout.filter(col => col.length);
+        this.render();
+    },
+
+    separateSubProject(subId, e) {
+        if (e) e.stopPropagation();
+        this.columnLayout = this.columnLayout.map(col => col.filter(id => id !== subId)).filter(col => col.length);
+        this.columnLayout.push([subId]);
+        this.render();
+    },
+
+    startCombine(subId, e) {
+        if (e) e.stopPropagation();
+        this.combiningSubId = this.combiningSubId === subId ? null : subId;
+        if (this.combiningSubId) UI.toast('Now click the column to stack this phase into.');
+        this.render();
     }
 };
 
-const ProjectMapEngine = TreeScopeEngine;
-window.ProjectMapEngine = TreeScopeEngine;
 window.TreeScopeEngine = TreeScopeEngine;
-
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && TreeScopeEngine.isFullscreen) {
-        TreeScopeEngine.toggleFullscreen();
-    }
-});
