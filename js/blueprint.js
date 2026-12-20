@@ -1,59 +1,66 @@
 // ============================================================================
-// Focus Flow | Full-Stack Momentum Blueprint Engine (js/blueprint.js)
+// Sectioncut Tally | Blueprint Import & Export (js/blueprint.js)
+// Two-stage LLM prompts, a Markdown/JSON parser and a Markdown exporter.
 // ============================================================================
 
 const BlueprintEngine = {
-    // --- LLM Conversational Prompt System ---
-    
-    // Stage 1: Diagnostic Interviewer (Socratic Planning)
+    // Stage 1: diagnostic interview
     copyArchitectPrompt() {
-        const text = `Act as an ADHD Executive Function Project Strategist and Systems Architect.
+        const text = `Act as a calm project architect helping me plan work in Sectioncut Tally, a single-task workbench built for ADHD-friendly execution.
 
-I have an ambitious, complex project vision:
-[Insert your raw idea, brain dump, or North Star here]
+My project vision:
+[Paste your raw idea, brain dump, or North Star here]
 
-My Constraints & Reality Check:
-- Weekly focus runway: [e.g., 90m weekdays, 3h weekends]
-- Target timeframe: [e.g., 30 days]
-- ADHD friction points: [e.g., Task paralysis, perfectionism, getting lost in implementation details]
+Reality check:
+- Weekly focus runway: [e.g. 90 min on weekdays, 3 h on weekends]
+- Target timeframe: [e.g. 30 days]
+- Friction points: [e.g. starting, perfectionism, getting lost in details]
 
-Your Instructions:
-DO NOT generate the full task breakdown yet.
-First, ask me 3 to 4 diagnostic questions to clarify:
-1. What the bare minimum viable deliverable (Definition of Done) looks like.
-2. What technical stack or tools I'm committed to vs. exploring.
-3. The single biggest blocker or unknown that could cause task paralysis.
-4. How deep our 3-tier hierarchy needs to be (Main Project -> Sub-Projects -> Component Tracks).
+How Sectioncut Tally structures work:
+- Root Sheet (the project) → Phases → Component Tracks → Cuts (tasks) → micro-steps
+- Every cut gets a readiness tag:
+  ⚡ Ready Cut = small, clear, can start right now (ideally under 60 min)
+  🔍 20m Spike = unclear how to begin; a 20-minute box whose only goal is clarity
+  🐘 Boulder = too big to start; must be sliced into Ready Cuts first
+- Time boxes are optional. Open flow is the default.
 
-Keep your response punchy and conversational. Let's build the roadmap together.`;
-        this.copyToClipboard(text, 'btn-copy-architect', 'Copied Stage 1 Interview Prompt!');
+Do NOT write the breakdown yet. First ask me 3–4 short diagnostic questions about:
+1. The bare-minimum deliverable (definition of done).
+2. Tools or methods I am committed to vs. still exploring.
+3. The biggest unknown that could cause paralysis (good Spike candidates).
+4. How many phases and tracks the plan really needs.
+
+Keep it conversational and brief.`;
+        this.copyToClipboard(text, 'btn-copy-architect', 'Stage 1 copied');
     },
 
-    // Stage 2: Final Blueprint Formatter
+    // Stage 2: formatter
     copyFormatterPrompt() {
-        const text = `Format our agreed-upon plan into a FocusFlow Markdown Blueprint using the strict format below:
+        const text = `Format our agreed plan as a Sectioncut Tally Markdown blueprint, exactly in this shape:
 
-# Main Project Name [YYYY-MM-DD]
+# Root Sheet Title [YYYY-MM-DD]
 Goal: One-sentence North Star outcome
-Context: Strategic background, boundaries, and scope constraints
+Context: Background, boundaries, scope limits
 
-## Sub-Project Name [YYYY-MM-DD]
-Context: Scope of this track
+## Phase Title [YYYY-MM-DD]
+Context: What this phase covers
 
-### Component Track [YYYY-MM-DD]
-Context: Execution domain
-- Task title (duration) [YYYY-MM-DD]
-  Task description, links, caveats, or acceptance criteria.
-  * Atomic micro-step 1 (<= 5m)
-  * Atomic micro-step 2 (<= 5m)
+### Component Track Title
+- ⚡ Cut title (25m) [YYYY-MM-DD]
+  Acceptance notes or links on indented plain lines.
+  * Micro-step of 5 minutes or less
+  * Another micro-step
+- 🔍 Research the unknown (20m)
+- 🐘 Big piece that still needs slicing
 
-Formatting Rules:
-1. Durations in parentheses can be explicit: (25m), (1h 15m), (90s), (05:30), or unfilled placeholders: ( ___m ).
-2. Tasks must live under leaf headers (## or ###).
-3. Plain indented lines under a task become Task Notes.
-4. Indented bullets (  * or   -) under a task become atomic Micro-Steps (<= 5 min actions).
-5. Dates in [YYYY-MM-DD] brackets are optional.`;
-        this.copyToClipboard(text, 'btn-copy-formatter', 'Copied Stage 2 Formatter Prompt!');
+Rules:
+1. Start every cut line with ⚡, 🔍 or 🐘.
+2. Durations in parentheses are optional: (25m), (1h 15m), (90s), (05:30) or ( ___m ) for open flow.
+3. Cuts live under ## phases or ### tracks. A phase may hold cuts directly when it has no tracks.
+4. Indented plain lines under a cut become its notes; indented * or - bullets become micro-steps.
+5. Dates in [YYYY-MM-DD] are optional.
+Return only the Markdown.`;
+        this.copyToClipboard(text, 'btn-copy-formatter', 'Stage 2 copied');
     },
 
     copyToClipboard(text, buttonId, successMessage) {
@@ -61,10 +68,11 @@ Formatting Rules:
             const btn = document.getElementById(buttonId);
             if (btn) {
                 const original = btn.innerHTML;
-                btn.innerHTML = `<i data-lucide="check" class="w-3 h-3 text-emerald-600"></i> ${successMessage}`;
+                btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i> ${esc(successMessage)}`;
                 safeCreateIcons();
-                setTimeout(() => { btn.innerHTML = original; safeCreateIcons(); }, 2500);
+                setTimeout(() => { btn.innerHTML = original; safeCreateIcons(); }, 2200);
             }
+            UI.toast(successMessage, { tone: 'ok' });
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(notify).catch(() => this.fallbackCopy(text, notify));
@@ -74,449 +82,291 @@ Formatting Rules:
     },
 
     fallbackCopy(text, callback) {
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed"; 
-        textArea.style.left = "-9999px";
-        document.body.appendChild(textArea);
-        textArea.focus(); 
-        textArea.select();
-        try { 
-            document.execCommand('copy'); 
-            if (callback) callback(); 
-        } catch (e) { 
-            alert("Copy failed."); 
-        }
-        document.body.removeChild(textArea);
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        if (ok) callback();
+        else UI.toast('Copy failed. Select the text manually and copy it.', { tone: 'alert' });
     },
 
-    // --- Modal Management & Mounting ---
     openModal() {
-        const modal = document.getElementById('blueprint-modal');
-        if (!modal) return;
-        if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
-
-        const activeProj = getActiveProject();
-        const activeDepth = activeProj ? getProjectDepth(activeProj.id) : 0;
-        const targetSelect = document.getElementById('blueprint-target-select');
-        
-        if (targetSelect) {
-            targetSelect.innerHTML = `
-                <option value="root">New Root Project</option>
-                ${activeProj && activeDepth < 2 ? `<option value="nest">Nest inside active: "${activeProj.title}" (Tier ${activeDepth + 1})</option>` : ''}
-            `;
-        }
-        const input = document.getElementById('blueprint-input');
-        if (input) input.value = '';
-        modal.classList.remove('hidden');
-        safeCreateIcons();
+        const active = getActiveProject();
+        const depth = active ? getProjectDepth(active.id) : 0;
+        const sel = document.getElementById('blueprint-target');
+        sel.innerHTML = `<option value="root">New root sheet(s)</option>`
+            + (active && depth < 2 ? `<option value="nest">Inside “${esc(active.title)}” (${depth === 0 ? 'as phases' : 'as tracks'})</option>` : '');
+        document.getElementById('blueprint-input').value = '';
+        this.showError('');
+        UI.openModal('blueprint-modal');
     },
 
     closeModal() {
-        const modal = document.getElementById('blueprint-modal');
-        if (modal) modal.classList.add('hidden');
+        UI.closeModal('blueprint-modal');
     },
 
-    // --- Master Ingestion Coordinator ---
+    showError(msg) {
+        const el = document.getElementById('blueprint-error');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.toggle('hidden', !msg);
+    },
+
     executeImport() {
-        const input = document.getElementById('blueprint-input');
-        const rawText = input ? input.value.trim() : '';
-        const targetMode = document.getElementById('blueprint-target-select')?.value || 'root';
+        const raw = document.getElementById('blueprint-input').value.trim();
+        const mode = document.getElementById('blueprint-target').value || 'root';
+        if (!raw) { this.showError('Paste a Markdown blueprint or JSON outline first.'); return; }
 
-        if (!rawText) { 
-            alert("Please paste a Markdown blueprint or JSON outline."); 
-            return; 
-        }
-
+        const snapshot = JSON.stringify(appState.projects);
+        let created = [];
         try {
-            let createdProjects = [];
-            if (rawText.startsWith('{') || rawText.startsWith('[')) {
-                createdProjects = this.parseJSON(rawText, targetMode);
-            } else {
-                createdProjects = this.parseMarkdown(rawText, targetMode);
-            }
-
-            if (createdProjects.length === 0) {
-                alert("No projects or tasks could be parsed. Check markdown formatting.");
-                return;
-            }
-
-            // Route focus to the first project that contains tasks
-            const projectWithTasks = createdProjects.find(p => p.tasks && p.tasks.length > 0);
-            if (projectWithTasks) {
-                appState.activeProjectId = projectWithTasks.id;
-            } else {
-                appState.activeProjectId = createdProjects[0].id;
-            }
-
-            saveStateLocally();
-            if (typeof docRef !== 'undefined' && docRef && typeof currentUser !== 'undefined' && currentUser) {
-                const cleanData = JSON.parse(JSON.stringify(appState));
-                docRef.set(cleanData, { merge: true }).catch(err => console.warn("Blueprint sync notice:", err));
-            }
-            renderApp();
-            this.closeModal();
-            confetti({ particleCount: 70, spread: 60 });
-            alert("Blueprint successfully ingested into FocusFlow!");
-        } catch (err) { 
-            console.error("Blueprint Ingest Error:", err); 
-            alert("Error importing blueprint: " + err.message); 
+            created = (raw.startsWith('{') || raw.startsWith('[')) ? this.parseJSON(raw, mode) : this.parseMarkdown(raw, mode);
+        } catch (err) {
+            appState.projects = JSON.parse(snapshot);
+            this.showError('Could not import: ' + err.message);
+            return;
         }
-    },
-
-    // --- State-Machine Line-by-Line Markdown Parser ---
-    parseMarkdown(text, targetMode) {
-        const lines = text.split(/\r?\n/);
-        const activeProj = getActiveProject();
-        const baseParentId = (targetMode === 'nest' && activeProj) ? activeProj.id : null;
-        const baseDepth = baseParentId ? getProjectDepth(baseParentId) + 1 : 0;
-
-        let currentTier1 = null;
-        let currentTier2 = null;
-        let currentTier3 = null;
-        let currentContainer = null;
-        let currentTask = null;
-        const created = [];
-
-        lines.forEach(rawLine => {
-            // Check raw line indentation for micro-steps and sub-descriptions
-            const isIndented = /^(\s{2,}|\t+)/.test(rawLine);
-            const line = rawLine.trim();
-            if (!line) return;
-
-            // 1. Tier 1 Root Project (# )
-            if (line.startsWith('# ')) {
-                const { title, deadline } = this.extractTitleAndMeta(line.replace(/^#\s+/, ''));
-                if (baseDepth === 0) {
-                    currentTier1 = this.createProject(title, null, deadline);
-                    created.push(currentTier1);
-                    currentTier2 = null;
-                    currentTier3 = null;
-                    currentContainer = currentTier1;
-                } else if (baseDepth === 1) {
-                    currentTier2 = this.createProject(title, baseParentId, deadline);
-                    created.push(currentTier2);
-                    currentTier3 = null;
-                    currentContainer = currentTier2;
-                } else {
-                    currentTier3 = this.createProject(title, baseParentId, deadline);
-                    created.push(currentTier3);
-                    currentContainer = currentTier3;
-                }
-                currentTask = null;
-            } 
-            // 2. Tier 2 Sub-Project (## )
-            else if (line.startsWith('## ')) {
-                const { title, deadline } = this.extractTitleAndMeta(line.replace(/^##\s+/, ''));
-                const parentId = currentTier1 ? currentTier1.id : baseParentId;
-                if (parentId && getProjectDepth(parentId) >= 2) {
-                    throw new Error("Hierarchy limit exceeded at: " + title);
-                }
-                currentTier2 = this.createProject(title, parentId, deadline);
-                created.push(currentTier2);
-                currentTier3 = null;
-                currentContainer = currentTier2;
-                currentTask = null;
-            } 
-            // 3. Tier 3 Component Track (### )
-            else if (line.startsWith('### ')) {
-                const { title, deadline } = this.extractTitleAndMeta(line.replace(/^###\s+/, ''));
-                const parentId = currentTier2 ? currentTier2.id : (currentTier1 ? currentTier1.id : baseParentId);
-                if (parentId && getProjectDepth(parentId) >= 2) {
-                    throw new Error("Hierarchy limit exceeded at: " + title);
-                }
-                currentTier3 = this.createProject(title, parentId, deadline);
-                created.push(currentTier3);
-                currentContainer = currentTier3;
-                currentTask = null;
-            } 
-            // 4. North Star Goal
-            else if (line.toLowerCase().startsWith('goal:')) {
-                const goalText = line.replace(/^goal:\s*/i, '').trim();
-                if (currentContainer) currentContainer.goal = goalText;
-            } 
-            // 5. Container Context (Appends to project notes)
-            else if (line.toLowerCase().startsWith('context:')) {
-                const contextText = line.replace(/^context:\s*/i, '').trim();
-                if (currentContainer) {
-                    currentContainer.notes = currentContainer.notes 
-                        ? `${currentContainer.notes}\nContext: ${contextText}`
-                        : `Context: ${contextText}`;
-                }
-            } 
-            // 6. Indented Micro-Step under Active Task (  * or   -)
-            else if (isIndented && currentTask && (line.startsWith('* ') || line.startsWith('- '))) {
-                const microTitle = line.replace(/^[-*]\s+/, '').trim();
-                currentTask.microSteps = currentTask.microSteps || [];
-                currentTask.microSteps.push({
-                    id: 'ms-' + generateId(),
-                    title: microTitle,
-                    isCompleted: false
-                });
-            }
-            // 7. Indented Task Notes, Descriptions, Acceptance Criteria
-            else if (isIndented && currentTask) {
-                currentTask.notes = currentTask.notes ? `${currentTask.notes}\n${line}` : line;
-            }
-            // 8. Standard Task Line (- or *)
-            else if (line.startsWith('- ') || line.startsWith('* ')) {
-                const taskContent = line.replace(/^[-*]\s+/, '');
-                const { title, seconds, deadline, notes } = this.extractTaskMeta(taskContent);
-
-                if (!currentContainer) {
-                    currentTier1 = this.createProject("Imported Workspace", baseParentId);
-                    created.push(currentTier1);
-                    currentContainer = currentTier1;
-                }
-
-                currentContainer.tasks = currentContainer.tasks || [];
-                const newTask = {
-                    id: 't-' + generateId(),
-                    title: title,
-                    estimatedTime: seconds,
-                    actualTime: 0,
-                    isCompleted: false,
-                    deadline: deadline || '',
-                    notes: notes || '',
-                    createdAt: new Date().toISOString(),
-                    microSteps: [],
-                    lastParkedContext: null
-                };
-
-                currentContainer.tasks.push(newTask);
-                if (!currentContainer.activeTaskId) {
-                    currentContainer.activeTaskId = newTask.id;
-                }
-                currentTask = newTask;
-            }
-            // 9. Root/Track multiline context notes
-            else if (!isIndented && currentContainer && !currentTask) {
-                currentContainer.notes = currentContainer.notes ? `${currentContainer.notes}\n${line}` : line;
-            }
-        });
-
-        return created;
-    },
-
-    // --- JSON Blueprint Parser ---
-    parseJSON(jsonText, targetMode) {
-        const data = JSON.parse(jsonText);
-        const activeProj = getActiveProject();
-        const baseParentId = (targetMode === 'nest' && activeProj) ? activeProj.id : null;
-        const items = Array.isArray(data) ? data : [data];
-        const created = [];
-
-        items.forEach(item => {
-            const root = this.createProject(item.title || "Imported Plan", baseParentId, item.deadline, item.goal);
-            if (item.notes || item.context) root.notes = item.notes || item.context;
-            created.push(root);
-
-            if (Array.isArray(item.tasks)) {
-                item.tasks.forEach(t => {
-                    root.tasks.push({
-                        id: 't-' + generateId(),
-                        title: t.title || "Untitled Task",
-                        estimatedTime: this.parseDurationToSeconds(t.estimatedTime || t.duration || t.minutes || 0),
-                        actualTime: 0,
-                        isCompleted: false,
-                        deadline: t.deadline || '',
-                        notes: t.notes || '',
-                        createdAt: new Date().toISOString(),
-                        microSteps: Array.isArray(t.microSteps) ? t.microSteps.map(m => ({ id: 'ms-' + generateId(), title: m.title || m, isCompleted: false })) : [],
-                        lastParkedContext: null
-                    });
-                });
-                root.activeTaskId = root.tasks[0]?.id || null;
-            }
-
-            if (Array.isArray(item.children)) {
-                item.children.forEach(sub => {
-                    const subProj = this.createProject(sub.title || "Sub-Project", root.id, sub.deadline, sub.goal);
-                    if (sub.notes || sub.context) subProj.notes = sub.notes || sub.context;
-                    created.push(subProj);
-
-                    if (Array.isArray(sub.tasks)) {
-                        sub.tasks.forEach(st => {
-                            subProj.tasks.push({
-                                id: 't-' + generateId(),
-                                title: st.title || "Untitled Sub-Task",
-                                estimatedTime: this.parseDurationToSeconds(st.estimatedTime || st.duration || st.minutes || 0),
-                                actualTime: 0,
-                                isCompleted: false,
-                                deadline: st.deadline || '',
-                                notes: st.notes || '',
-                                createdAt: new Date().toISOString(),
-                                microSteps: Array.isArray(st.microSteps) ? st.microSteps.map(m => ({ id: 'ms-' + generateId(), title: m.title || m, isCompleted: false })) : [],
-                                lastParkedContext: null
-                            });
-                        });
-                        subProj.activeTaskId = subProj.tasks[0]?.id || null;
-                    }
-                });
-            }
-        });
-        return created;
-    },
-
-    // --- Reverse Serializer (Focus Flow -> Markdown Blueprint) ---
-    exportCurrentWorkspaceToMarkdown() {
-        const rootProjects = (appState.projects || []).filter(p => !p.parentId);
-        if (rootProjects.length === 0) {
-            alert("No projects to export.");
+        if (created.length === 0) {
+            appState.projects = JSON.parse(snapshot);
+            this.showError('Nothing recognisable found. Check that headings start with #, ## or ### and cuts with "- ".');
             return;
         }
 
-        let md = "";
-        rootProjects.forEach(root => {
+        enforceProjectSlotLimits();
+        const roots = created.filter(p => !p.parentId);
+        const filed = roots.filter(p => p.isParked);
+        const firstLive = created.find(p => p.tasks.length && !isInParkedSheet(p));
+        if (firstLive) appState.activeProjectId = firstLive.id;
+        const cuts = created.reduce((a, p) => a + p.tasks.length, 0);
+        saveStateLocally();
+        this.closeModal();
+        UI.toast(`Imported ${created.length} sheet/phase/track${created.length === 1 ? '' : 's'} and ${cuts} cuts`, { tone: 'ok', duration: 4000 });
+        if (filed.length) UI.toast(`${filed.map(f => `“${f.title}”`).join(', ')} filed in the Flat File: both bench slots are taken.`, { tone: 'warn', duration: 6000 });
+        if (roots[0] && !roots[0].isParked) TreeScopeEngine.switchProject(roots[0].id);
+        else if (firstLive) TreeScopeEngine.switchProject(getRootProject(firstLive).id);
+        if (currentMode === 'architect') renderApp(); else switchView('board');
+    },
+
+    // --- Markdown parser ------------------------------------------------------
+    parseMarkdown(text, targetMode) {
+        const lines = text.split(/\r?\n/);
+        const active = getActiveProject();
+        const baseParentId = (targetMode === 'nest' && active) ? active.id : null;
+        const baseDepth = baseParentId ? getProjectDepth(baseParentId) + 1 : 0;
+        if (baseDepth > 2) throw new Error('That track is already at the deepest level.');
+
+        // levels[d] = the container at absolute depth d (0 = root sheet, 1 = phase, 2 = track)
+        const levels = [null, null, null];
+        if (baseParentId) {
+            let node = findProject(baseParentId);
+            for (let d = baseDepth - 1; d >= 0 && node; d--) { levels[d] = node; node = findProject(node.parentId); }
+        }
+        let container = baseParentId ? findProject(baseParentId) : null;
+        let task = null;
+        const created = [];
+
+        const openHeading = (hashes, rest) => {
+            const absDepth = Math.min(2, baseDepth + hashes - 1);
+            const { title, deadline } = this.extractTitleAndMeta(rest);
+            const parent = absDepth === 0 ? null : (levels[absDepth - 1] || levels.slice(0, absDepth).reverse().find(Boolean) || null);
+            if (absDepth > 0 && !parent) {
+                // A ## with no # above it: create an implicit root sheet.
+                const implicit = this.createProject('Imported plan', null);
+                created.push(implicit);
+                levels[0] = implicit;
+                return openHeading(hashes, rest);
+            }
+            const proj = this.createProject(title, parent ? parent.id : null, deadline);
+            created.push(proj);
+            levels[absDepth] = proj;
+            for (let d = absDepth + 1; d < 3; d++) levels[d] = null;
+            container = proj;
+            task = null;
+        };
+
+        lines.forEach(rawLine => {
+            const indented = /^(\s{2,}|\t+)/.test(rawLine);
+            const line = rawLine.trim();
+            if (!line || /^-{3,}$/.test(line)) return;
+            const heading = line.match(/^(#{1,3})\s+(.*)$/);
+            if (heading) { openHeading(heading[1].length, heading[2]); return; }
+            if (/^goal:/i.test(line)) { if (container) container.goal = line.replace(/^goal:\s*/i, ''); return; }
+            if (/^context:/i.test(line)) {
+                const c = line.replace(/^context:\s*/i, '');
+                if (container) container.notes = container.notes ? `${container.notes}\n${c}` : c;
+                return;
+            }
+            const bullet = /^[-*]\s+/.test(line);
+            if (indented && task && bullet) {
+                task.microSteps.push({ id: 'ms-' + generateId(), title: line.replace(/^[-*]\s+/, ''), isCompleted: false });
+                return;
+            }
+            if (indented && task) {
+                task.notes = task.notes ? `${task.notes}\n${line}` : line;
+                return;
+            }
+            if (bullet) {
+                if (!container) {
+                    container = this.createProject('Imported plan', baseParentId);
+                    created.push(container);
+                    levels[baseDepth] = container;
+                }
+                const meta = this.extractTaskMeta(line.replace(/^[-*]\s+/, ''));
+                task = makeTask(meta.title, { readiness: meta.readiness, estimatedTime: meta.seconds || (meta.readiness === 'spike' ? 1200 : 0), deadline: meta.deadline, notes: meta.notes });
+                container.tasks.push(task);
+                if (!container.activeTaskId) container.activeTaskId = task.id;
+                return;
+            }
+            if (container && !task) container.notes = container.notes ? `${container.notes}\n${line}` : line;
+        });
+        return created;
+    },
+
+    // --- JSON parser (root → children → children, each with tasks) ---------------
+    parseJSON(jsonText, targetMode) {
+        const data = JSON.parse(jsonText);
+        const active = getActiveProject();
+        const baseParentId = (targetMode === 'nest' && active) ? active.id : null;
+        const baseDepth = baseParentId ? getProjectDepth(baseParentId) + 1 : 0;
+        const created = [];
+        const build = (item, parentId, depth) => {
+            if (!item || typeof item !== 'object') return;
+            if (depth > 2) throw new Error(`“${item.title || 'Item'}” is nested deeper than Sheet → Phase → Track.`);
+            const proj = this.createProject(item.title || 'Imported plan', parentId, item.deadline, item.goal);
+            if (item.notes || item.context) proj.notes = String(item.notes || item.context);
+            created.push(proj);
+            (Array.isArray(item.tasks) ? item.tasks : []).forEach(t => {
+                const meta = typeof t === 'string' ? this.extractTaskMeta(t) : null;
+                const title = meta ? meta.title : (t.title || 'Untitled cut');
+                const readiness = meta ? meta.readiness : (READINESS_IDS.includes(t.readiness) ? t.readiness : this.readinessFromText(String(t.title || '')).readiness);
+                const task = makeTask(meta ? title : this.readinessFromText(title).title, {
+                    readiness,
+                    estimatedTime: meta ? meta.seconds : this.parseDurationToSeconds(t.estimatedTime || t.duration || t.minutes || 0),
+                    deadline: (t && t.deadline) || '',
+                    notes: (t && t.notes) || '',
+                    microSteps: Array.isArray(t.microSteps) ? t.microSteps.map(m => ({ id: 'ms-' + generateId(), title: String(m.title || m), isCompleted: false })) : []
+                });
+                proj.tasks.push(task);
+            });
+            proj.activeTaskId = (proj.tasks[0] || {}).id || null;
+            (Array.isArray(item.children) ? item.children : []).forEach(child => build(child, proj.id, depth + 1));
+        };
+        (Array.isArray(data) ? data : [data]).forEach(item => build(item, baseParentId, baseDepth));
+        return created;
+    },
+
+    // --- Exporter ---------------------------------------------------------------
+    exportCurrentWorkspaceToMarkdown() {
+        const roots = allProjects().filter(p => !p.parentId);
+        if (!roots.length) { UI.toast('No sheets to export.'); return; }
+        let md = '';
+        roots.forEach(root => {
             md += `# ${root.title}${root.deadline ? ` [${root.deadline}]` : ''}\n`;
             if (root.goal) md += `Goal: ${root.goal}\n`;
-            if (root.notes) md += `Context: ${root.notes}\n`;
-
-            const subProjects = (appState.projects || []).filter(p => p.parentId === root.id);
-            if (subProjects.length === 0) {
-                md += this.serializeTasksToMarkdown(root.tasks);
-            } else {
-                subProjects.forEach(sub => {
-                    md += `\n## ${sub.title}${sub.deadline ? ` [${sub.deadline}]` : ''}\n`;
-                    if (sub.notes) md += `Context: ${sub.notes}\n`;
-
-                    const components = (appState.projects || []).filter(p => p.parentId === sub.id);
-                    if (components.length === 0) {
-                        md += this.serializeTasksToMarkdown(sub.tasks);
-                    } else {
-                        components.forEach(comp => {
-                            md += `\n### ${comp.title}${comp.deadline ? ` [${comp.deadline}]` : ''}\n`;
-                            if (comp.notes) md += `Context: ${comp.notes}\n`;
-                            md += this.serializeTasksToMarkdown(comp.tasks);
-                        });
-                    }
+            if (root.notes) md += root.notes.split('\n').map(l => `Context: ${l}`).join('\n') + '\n';
+            md += this.serializeTasksToMarkdown(root.tasks);
+            getChildren(root.id).forEach(phase => {
+                md += `\n## ${phase.title}${phase.deadline ? ` [${phase.deadline}]` : ''}\n`;
+                if (phase.notes) md += phase.notes.split('\n').map(l => `Context: ${l}`).join('\n') + '\n';
+                md += this.serializeTasksToMarkdown(phase.tasks);
+                getChildren(phase.id).forEach(track => {
+                    md += `\n### ${track.title}${track.deadline ? ` [${track.deadline}]` : ''}\n`;
+                    if (track.notes) md += track.notes.split('\n').map(l => `Context: ${l}`).join('\n') + '\n';
+                    md += this.serializeTasksToMarkdown(track.tasks);
                 });
-            }
-            md += "\n---\n\n";
+            });
+            md += '\n---\n\n';
         });
-
-        this.copyToClipboard(md, 'btn-export-blueprint', 'Exported Workspace to Markdown!');
+        this.copyToClipboard(md, 'btn-export-blueprint', 'Workspace copied as Markdown');
     },
 
     serializeTasksToMarkdown(tasks) {
-        if (!tasks || tasks.length === 0) return '';
         let out = '';
-        tasks.forEach(t => {
+        (tasks || []).forEach(t => {
+            const icon = { slice: '⚡', spike: '🔍', boulder: '🐘' }[getTaskReadiness(t)];
             const dur = t.estimatedTime > 0 ? ` (${Math.round(t.estimatedTime / 60)}m)` : ' ( ___m )';
-            const dl = t.deadline ? ` [${t.deadline}]` : '';
-            out += `- ${t.title}${dur}${dl}\n`;
-            if (t.notes) {
-                const noteLines = t.notes.split('\n');
-                noteLines.forEach(nl => { out += `  ${nl}\n`; });
-            }
-            if (t.microSteps && t.microSteps.length > 0) {
-                t.microSteps.forEach(ms => {
-                    out += `  * ${ms.title}\n`;
-                });
-            }
+            out += `- ${icon} ${t.title}${dur}${t.deadline ? ` [${t.deadline}]` : ''}${t.isCompleted ? ' ✓' : ''}\n`;
+            if (t.notes) t.notes.split('\n').forEach(l => { out += `  ${l}\n`; });
+            (t.microSteps || []).forEach(m => { out += `  * ${m.title}\n`; });
         });
         return out;
     },
 
-    // --- Helpers ---
+    // --- Helpers ------------------------------------------------------------------
+    // New root sheets respect the strict 1 Headliner + 1 Co-Pilot rule.
     createProject(title, parentId = null, deadline = '', goal = '') {
-        const id = 'proj-' + generateId();
-        let makeParked = false;
+        let extra = {};
         if (!parentId) {
-            const activeRoots = (appState.projects || []).filter(p => !p.parentId && !p.isParked && !p.completedAt);
-            if (activeRoots.length >= 4) makeParked = true;
+            const active = getActiveRootProjects();
+            const hasHead = active.some(p => p.slotRole === 'headliner');
+            const hasCo = active.some(p => p.slotRole === 'copilot');
+            if (!hasHead && active.length < 2) extra = { slotRole: 'headliner' };
+            else if (!hasCo && active.length < 2) extra = { slotRole: 'copilot' };
+            else extra = { isParked: true };
         }
+        const proj = makeProject(title || 'Imported track', parentId, Object.assign({ deadline: deadline || '', goal: goal || '' }, extra));
+        appState.projects.push(proj);
+        return proj;
+    },
 
-        const project = {
-            id,
-            parentId,
-            title: title || "New Ingested Track",
-            goal: goal || '',
-            deadline: deadline || '',
-            notes: '',
-            retrospectiveNotes: '',
-            isParked: makeParked,
-            totalTimeSpent: 0,
-            activeTaskId: null,
-            activeMascotId: null,
-            unlockAllMascotsTest: false,
-            createdAt: new Date().toISOString(),
-            completedAt: null,
-            tasks: []
-        };
-        appState.projects = appState.projects || [];
-        appState.projects.push(project);
-        return project;
+    readinessFromText(str) {
+        let s = String(str || '').trim();
+        let readiness = 'slice';
+        const m = s.match(/^(⚡|🔍|🐘|\[(?:ready|slice|cut|spike|boulder)\])\s*/i);
+        if (m) {
+            const tag = m[1].toLowerCase();
+            if (tag === '🔍' || tag === '[spike]') readiness = 'spike';
+            else if (tag === '🐘' || tag === '[boulder]') readiness = 'boulder';
+            s = s.slice(m[0].length);
+        }
+        return { readiness, title: s };
     },
 
     extractTitleAndMeta(str) {
         let title = str;
         let deadline = '';
-        const deadMatch = str.match(/\[(\d{4}[-/]\d{2}[-/]\d{2})\]/);
-        if (deadMatch) {
-            deadline = deadMatch[1].replace(/\//g, '-');
-            title = title.replace(deadMatch[0], '');
-        }
-        return { title: title.trim(), deadline };
+        const m = str.match(/\[(\d{4}[-/]\d{2}[-/]\d{2})\]/);
+        if (m) { deadline = m[1].replace(/\//g, '-'); title = title.replace(m[0], ''); }
+        return { title: title.trim() || 'Untitled', deadline };
     },
 
     extractTaskMeta(rawStr) {
-        let content = rawStr.trim();
-        let notes = '';
-        let deadline = '';
-        let seconds = 0;
-
-        // Separate inline notes if delimited by em-dash (—), en-dash (–), or '--'
-        const splitNote = content.split(/\s+[—–]\s+|\s+--\s+/);
-        if (splitNote.length > 1) {
-            content = splitNote[0].trim();
-            notes = splitNote.slice(1).join(' — ').trim();
-        }
-
-        const deadMatch = content.match(/\[(\d{4}[-/]\d{2}[-/]\d{2})\]/);
-        if (deadMatch) {
-            deadline = deadMatch[1].replace(/\//g, '-');
-            content = content.replace(deadMatch[0], '').trim();
-        }
-
-        const durationMatch = content.match(/\(([^)]+)\)/);
-        if (durationMatch) {
-            seconds = this.parseDurationToSeconds(durationMatch[1]);
-            content = content.replace(durationMatch[0], '').trim();
-        }
-
+        const { readiness, title: afterTag } = this.readinessFromText(rawStr);
+        let content = afterTag.replace(/\s*✓\s*$/, '');
+        let notes = '', deadline = '', seconds = 0;
+        const split = content.split(/\s+[—–]\s+|\s+--\s+/);
+        if (split.length > 1) { content = split[0].trim(); notes = split.slice(1).join(' — ').trim(); }
+        const dm = content.match(/\[(\d{4}[-/]\d{2}[-/]\d{2})\]/);
+        if (dm) { deadline = dm[1].replace(/\//g, '-'); content = content.replace(dm[0], '').trim(); }
+        const du = content.match(/\(([^)]+)\)\s*$/) || content.match(/\(([^)]*(?:\d|_)[^)]*)\)/);
+        if (du) { seconds = this.parseDurationToSeconds(du[1]); content = content.replace(du[0], '').trim(); }
         const title = content.replace(/^[-–—:]\s*/, '').replace(/\s*[-–—:]$/, '').trim();
-        return { title: title || "Untitled Task", seconds, deadline, notes };
+        return { title: title || 'Untitled cut', seconds, deadline, notes, readiness };
     },
 
     parseDurationToSeconds(raw) {
         if (!raw) return 0;
         if (typeof raw === 'number') return Math.round(raw * 60);
-
         const str = String(raw).trim().toLowerCase();
-
-        // ADHD Placeholders (___m, __m, ___) map to 0 (Open ended)
         if (str.includes('_')) return 0;
-
-        if (/^\d{1,3}:\d{2}$/.test(str)) {
-            const [m, s] = str.split(':').map(Number);
-            return (m * 60) + s;
-        }
-
+        if (/^\d{1,3}:\d{2}$/.test(str)) { const [m, s] = str.split(':').map(Number); return m * 60 + s; }
         let total = 0;
-        const hoursMatch = str.match(/(\d+(?:\.\d+)?)\s*h(?:ours?)?/);
-        const minsMatch = str.match(/(\d+(?:\.\d+)?)\s*m(?:in|ins|inutes?)?/);
-        const secsMatch = str.match(/(\d+)\s*s(?:ec|ecs|econds?)?/);
-
-        if (hoursMatch) total += parseFloat(hoursMatch[1]) * 3600;
-        if (minsMatch) total += parseFloat(minsMatch[1]) * 60;
-        if (secsMatch) total += parseInt(secsMatch[1], 10);
-
-        if (!hoursMatch && !minsMatch && !secsMatch) {
-            const rawNum = parseInt(str.replace(/[^\d]/g, ''), 10);
-            if (!isNaN(rawNum) && rawNum > 0) total = rawNum * 60;
+        const h = str.match(/(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?/);
+        const m = str.match(/(\d+(?:\.\d+)?)\s*m(?:in|ins|inutes?)?(?![a-z])/);
+        const s = str.match(/(\d+)\s*s(?:ec|ecs|econds?)?(?![a-z])/);
+        if (h) total += parseFloat(h[1]) * 3600;
+        if (m) total += parseFloat(m[1]) * 60;
+        if (s) total += parseInt(s[1], 10);
+        if (!h && !m && !s) {
+            const n = parseInt(str.replace(/[^\d]/g, ''), 10);
+            if (!isNaN(n) && n > 0) total = n * 60;
         }
-
         return Math.round(total);
     }
 };

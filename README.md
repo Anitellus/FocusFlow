@@ -1,221 +1,136 @@
-# FocusFlow
+# Sectioncut Tally
 
-This is an AI summary. I can't confirm if all the steps are accurate. I'm not going to test, but if I learn of an issue I can revise! I'm personally trying to test and learn the application myself.
+A calm, drafting-room workbench for doing one piece of work at a time. Sectioncut Tally is built around ADHD-friendly execution: plan in one mode, work in another, and keep exactly one cut on the dial.
 
-FocusFlow is a single-task productivity application tailored to neurodivergent executive function and ADHD execution support. It eliminates activation paralysis, temporal distortion, and context collapse using single-task containment, visual time-blindness sweeps, and non-punitive momentum tracking.
+It is a personal, single-user web app. Everything saves on the device instantly; sign in with Google to keep your laptop, phone and desktop on the same private workspace.
 
----
-
-## Features
-
-* **Single-Task Execution Stage:** Eliminates multi-tasking overwhelm by locking focus onto one leaf task at a time.
-* **Analog Radial Sweep & Flow Zone:** Replaces high-anxiety countdown digits with a visual radial arc that turns into an amber overtime halo rather than a punitive alarm.
-* **Park & Resume Context Anchors:** Intercepts pauses to capture "Where I stopped" and the "Next 60-second action," mitigating working memory decay upon return.
-* **1-Click Micro-Step Decomposer:** Splits overwhelming goals into atomic $\le$ 5-minute steps directly on the active clock.
-* **3-Tier Project Hierarchy:** Enforces an organized structure: **Main Project → Sub-Project → Component Project**, reserving task execution strictly for leaf levels.
-* **Calendar & Temporal Horizons:** Chunks deadlines into **Today**, **Next 7 Days**, and a shame-free **Gentle Recalibration** tray with 1-click `+1 Day`, `+3 Days`, and `+1 Week` rescheduling.
-* **Momentum Blueprint:** Import complex roadmaps planned in an AI chat via natural Markdown outlines.
-* **Personal Cloud Persistence:** Synchronizes seamlessly with Firebase Firestore, locked down to your private Google account.
+> Formerly **FocusFlow**. Existing FocusFlow data migrates automatically the first time you open this version (see [Migration](#migration-from-focusflow)).
 
 ---
 
-## Architecture Overview
+## How it works
 
-FocusFlow runs completely client-side as a static web application:
+**Two modes, one wall**
 
-* **Frontend:** Vanilla ES6 JavaScript, HTML5, and Tailwind CSS.
-* **Hosting:** GitHub Pages (Zero-cost, static hosting).
-* **Backend:** Google Firebase (Firestore for JSON document storage, Firebase Auth for OAuth 2.0 verification).
-* **Security Model:** Firestore security rules enforce strict authentication so that only your verified Google email can read or write database records.
+* **Operator · Execute.** The Sheet GPS card shows where you are: the Headliner Sheet, its phase rail, an anchor from your last session, and a Front Rail of up to 3 pinned cuts. Below it, the Drafting Dial runs one cut at a time, with Tiny Starter Steps and an optional spec drawer.
+* **Architect · Plan & Slice.** Four tabs: **Sectioncut Board** (phases, tracks and cuts with inline planning), **Flat File Vault** (1 Headliner + 1 Co-Pilot, everything else filed), **Horizons** (calm schedule with recalibration), and **Tally Ledger** (five gauges plus a per-sheet Output Log). Switching into Architect pauses the clock and logs the session.
 
----
+**Vocabulary**
 
-## Deployment & Setup Guide
+| Term | Meaning |
+| --- | --- |
+| Headliner Sheet / Co-Pilot Sheet | The two active projects. Everything else lives in the Flat File. |
+| Cut | A task. ⚡ Ready Cut · 🔍 20m Spike · 🐘 Boulder |
+| Optional Box | An optional time box. Open flow is the default. |
+| Scratch Sheet | Park stray thoughts without leaving the cut (`Alt+S`). |
+| Flat File | Safe drawer for parked sheets. |
+| As-Built Archive | Finished sheets with a printable As-Built debrief. |
+| Recalibrate | Move a past-due date forward from today. |
+| Night Studio | Full-screen ambient focus room with procedural rain or brown noise. |
 
-Follow this guide to fork the repository, set up your own free Firebase backend, and deploy a personal, private instance of FocusFlow on GitHub Pages.
+**Guardrails**
 
-### 1. Fork the Repository
+* Clicking the dial on a 🐘 Boulder opens **Slice It** instead of starting the clock. A 🔍 Spike auto-boxes 20 minutes.
+* Pausing stops the clock immediately, then offers an optional anchor: *Stopped at* and *Next 60-second spark*.
+* After 90 minutes of continuous focus a 3-minute pace boundary appears. A pause of 10+ minutes resets the counter.
+* If the tab stays hidden for 15 minutes the clock pauses at the 15-minute mark.
 
-1. Click the **Fork** button in the top-right corner of this repository.
-2. Under **Owner**, select your GitHub account.
-3. Keep the repository name as `FocusFlow` (or any name you prefer).
-4. Ensure **Copy the `main` branch only** is checked, then click **Create fork**.
-
----
-
-### 2. Create a Free Firebase Project
-
-1. Navigate to the [Firebase Console](https://console.firebase.google.com/?utm_source=gemini) and sign in with your Google account.
-2. Click **Add project** (or **Create a project**).
-3. Name your project (e.g., `my-focus-flow`), disable Google Analytics (not required), and click **Create project**.
-4. Once created, click **Continue** to open the Project Overview dashboard.
+**Keys:** `Space` start/pause · `Alt+S` Scratch Sheet · `Alt+1` Operator · `Alt+2` Architect · `Esc` close / leave Night Studio.
 
 ---
 
-### 3. Register a Web App & Retrieve Credentials
+## Architecture
 
-1. On the Project Overview page, click the **Web icon** (`</>`) to add a web application.
-2. Enter an **App nickname** (e.g., `FocusFlow Web`).
-3. Leave **Firebase Hosting** unchecked, and click **Register app**.
-4. Look for the `const firebaseConfig = { ... };` block in the setup snippet. Copy these values:
+A static, client-side app (GitHub Pages friendly).
 
-```javascript
-const firebaseConfig = {
-  apiKey: "AIzaSy...",
-  authDomain: "your-project.firebaseapp.com",
-  projectId: "your-project",
-  storageBucket: "your-project.firebasestorage.app",
-  messagingSenderId: "1234567890",
-  appId: "1:1234567890:web:abcdef..."
-};
-
-```
-
----
-
-### 4. Enable Google Authentication
-
-1. In the Firebase Console left-hand menu, navigate to **Build > Authentication**.
-2. Click **Get Started**.
-3. Under the **Sign-in method** tab, click **Google** in the list of providers.
-4. Toggle the **Enable** switch.
-5. Choose a **Project support email** from the dropdown, then click **Save**.
-
-#### Authorize Your GitHub Pages Domain
-
-Firebase blocks authentication pop-ups from unapproved web domains:
-
-1. In **Authentication**, click the **Settings** tab at the top.
-2. Select **Authorized domains** from the sub-menu.
-3. Click **Add domain**.
-4. Type your GitHub Pages domain:
 ```text
-<your-github-username>.github.io
-
+index.html          Title block, Operator view, Architect shell, Night Studio, modals
+css/style.css       Semantic tokens + Day Vellum, Cyanotype Blueprint, Night Studio themes
+js/ui.js            Toasts, confirm/choice dialogs, popovers, Tally Stamp
+js/storage.js       State schema, FocusFlow migration, JSON backup, Firebase sync
+js/audio.js         Cue profiles and procedural Night Studio soundscapes
+js/ledger.js        Tally Ledger gauges and Output Log
+js/calendar.js      Horizons
+js/blueprint.js     Markdown/JSON blueprint import, LLM prompts, Markdown export
+js/treescope.js     Sectioncut Board
+js/app.js           Operator engine, timer, Vault, Night Studio, routing
 ```
 
-
-5. Click **Done**.
+External scripts: Tailwind CDN (layout utilities only; every colour maps to a CSS token), Lucide icons, IBM Plex fonts, and the Firebase compat SDK. If Firebase cannot load, the app keeps working locally.
 
 ---
 
-### 5. Create the Firestore Database & Security Rules
+## Data, sync and backups
 
-1. In the left-hand menu, go to **Build > Firestore Database**.
-2. Click **Create database**.
-3. Choose a geographic region close to you and leave Database ID as `(default)`.
-4. Select **Start in production mode** and click **Create**.
-5. Once the database is provisioned, click on the **Rules** tab at the top of the Firestore console.
-6. Replace the existing rules with the code below. **Make sure to change `your.email@gmail.com` to your actual lowercase Gmail address:**
+* **Local key:** `sectioncut_tally_v1` in `localStorage`, written on every change.
+* **Cloud document:** `users/{uid}/sectioncut_tally/workspace` in Firestore, private to the signed-in account.
+* **Sync rules:** each push carries a revision number. A newer copy from another device is applied automatically, but never while you are typing or in an open form (it waits until you finish). A running timer on this device is never overwritten. If this device and the cloud both changed since the last sync, you choose which copy to keep and the other is saved on the device as `sectioncut_tally_v1_before_sync`.
+* **Live session:** while a clock runs, other devices show “In flow on your phone since 14:02”.
+* **Backups:** *Local & Cloud → Export JSON* downloads `sectioncut-tally-backup-YYYY-MM-DD.json`. *Import JSON* accepts both Sectioncut Tally and FocusFlow (v11) backups and runs them through the same migration.
+* Firestore documents are limited to 1 MB. Output Log photos are compressed to 400×400 JPEG; the Local & Cloud drawer shows your footprint.
+
+### Migration from FocusFlow
+
+On first load, if `sectioncut_tally_v1` does not exist but `focus_flow_master_v11` does, the legacy data is copied, normalised and saved under the new key. **The legacy key is never modified or deleted.** Themes map `light → vellum`, `dark → blueprint`, `earth`/`fire → night`; mascot and colour-picker fields are dropped; every cut gets a valid readiness and pin state; the 1 + 1 slot rule and the 3-cut Front Rail cap are enforced (overflow sheets are filed, never deleted).
+
+When you sign in for the first time after the update and the new cloud document does not exist yet, the app reads the old `focus_flow/user_workspace` document once. If it holds data, you choose which copy becomes your workspace. The old document is never written to.
+
+---
+
+## Setup (your own Firebase project)
+
+1. Fork this repository.
+2. In the [Firebase Console](https://console.firebase.google.com/), create a project, add a **Web app**, and copy its `firebaseConfig` into `js/storage.js`.
+3. **Authentication → Sign-in method:** enable **Google**. Under **Settings → Authorized domains**, add `<your-github-username>.github.io`.
+4. **Firestore Database:** create a database in production mode, then set the rules below.
+5. **GitHub Pages:** Settings → Pages → Deploy from branch `main`, folder `/ (root)`.
+
+### Firestore Rules
+
+Replace `your.email@gmail.com` with your lowercase Google address. The second block keeps the old FocusFlow document readable so the one-time cloud migration can find it; you can delete that block once every device has synced.
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only allow read/write access to the specific authenticated account
-    match /focus_flow/user_workspace {
-      allow read, write: if request.auth != null 
+    // Sectioncut Tally: one private workspace per signed-in user
+    match /users/{uid}/sectioncut_tally/{doc} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == uid
                          && request.auth.token.email.lower() == "your.email@gmail.com";
     }
-    // Block all other access by default
+    // Legacy FocusFlow document: read-only, for the one-time migration
+    match /focus_flow/user_workspace {
+      allow read: if request.auth != null
+                  && request.auth.token.email.lower() == "your.email@gmail.com";
+    }
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
-
 ```
 
-7. Click **Publish**.
+If the rules are not updated, the Local & Cloud drawer shows **Cloud rules need an update** and work continues to save on the device.
 
 ---
 
-### 6. Update `js/storage.js` with Your Firebase Keys
+## Blueprint import
 
-1. Go to your forked `FocusFlow` repository on GitHub.
-2. Open the file **`js/storage.js`**.
-3. Click the **pencil icon** (Edit this file).
-4. Locate the `firebaseConfig` object near the top of the file:
-```javascript
-const firebaseConfig = {
-    apiKey: "...",
-    authDomain: "...",
-    projectId: "...",
-    storageBucket: "...",
-    messagingSenderId: "...",
-    appId: "..."
-};
+1. *Architect → Import Blueprint → Copy Stage 1* and paste it into your AI chat. Answer its questions.
+2. *Copy Stage 2* to get a Markdown blueprint back:
 
-```
-
-
-5. Replace the template values with the exact keys from **Step 3**.
-6. Click **Commit changes...** and confirm.
-
----
-
-### 7. Enable GitHub Pages
-
-1. In your forked repository on GitHub, click the **Settings** tab.
-2. In the left sidebar, click **Pages** (under the "Code and automation" section).
-3. Under **Build and deployment > Source**, select **Deploy from a branch**.
-4. Under **Branch**, select **`main`** and leave the folder set to **`/(root)`**.
-5. Click **Save**.
-6. Wait 60–90 seconds. Refresh the Settings page until you see:
-> *Your site is live at `https://<your-github-username>.github.io/FocusFlow/*`
-
-
-
----
-
-### 8. Verification & Usage
-
-1. Open your live GitHub Pages link: `https://<your-github-username>.github.io/FocusFlow/`.
-2. In the left-hand sidebar, click **Sign in with Google**.
-3. Authenticate with the Gmail address you placed in your Firestore security rules.
-4. Create a task or update your project goals, then click **Save State to Cloud**.
-5. When the button displays **`Saved to Cloud!`**, your private database is operational.
-
----
-
-## File Structure
-
-```text
-FocusFlow/
-├── index.html          # Application layout, stage cards, and modal dialogs
-├── README.md           # Deployment and user documentation
-├── css/
-│   └── style.css       # Keyframe animations, radial dials, and responsive styles
-└── js/
-    ├── mascots.js      # Focus companion vector illustrations and tiers
-    ├── storage.js      # Firebase authentication, state migration, and persistence
-    ├── audio.js        # Web Audio API synthesizers and random sound profiles
-    ├── analytics.js    # 20-metric ADHD biofeedback telemetry calculation engine
-    ├── calendar.js     # Temporal horizon deck and non-punitive rescheduling
-    ├── blueprint.js    # Markdown/JSON roadmap parser and AI prompt exporter
-    └── app.js          # Core focus clock, micro-steps, and workspace routing
-
-```
-
----
-
-## Using Momentum Blueprint with AI
-
-You can turn rough brainstorming sessions from an AI model (ChatGPT, Gemini, Claude) into active workspaces inside FocusFlow:
-
-1. Click **Momentum Blueprint** in the sidebar.
-2. Click **Copy Stage 1: Architect Prompt** and paste it into your AI conversation to organize your thoughts into realistic time blocks.
-3. Review the proposed steps and fill in your target minute estimates.
-4. Click **Copy Stage 2: Formatter Prompt** to format the output into clean FocusFlow Markdown syntax:
 ```markdown
-# Project Title [YYYY-MM-DD]
-Goal: Deliverable statement
-## Sub-Project Milestone [YYYY-MM-DD]
-### Component Track
-- Atomic task name (25m) [YYYY-MM-DD]
-- Secondary step (15m)
+# Backyard Deck [2027-04-01]
+Goal: A level deck ready for the first summer dinner
 
+## Framing
+### Ledger
+- ⚡ Cut ledger boards (45m)
+  Acceptance: flush to the rim joist
+  * Find the circular saw (2m)
+- 🔍 Check lag bolt spacing (20m)
+- 🐘 Frame the whole deck
 ```
 
-
-5. Paste the markdown into the Blueprint modal and click **Ingest Blueprint**. Your projects, sub-projects, tasks, and calendar dates will populate instantly.
+3. Paste it and choose **New root sheet(s)** or nest it inside the active sheet. New root sheets fill an empty bench slot or go to the Flat File.

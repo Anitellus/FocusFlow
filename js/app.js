@@ -1011,7 +1011,7 @@ async function deleteTask(taskId, e) {
     const p = getActiveProject();
     const task = p ? p.tasks.find(t => t.id === taskId) : null;
     if (!task) return;
-    const ok = await UI.confirm({ title: 'Delete this cut?', body: `“${task.title}” and its starter steps will be removed. Logged session time stays in the Tally Ledger.`, confirmLabel: 'Delete cut', tone: 'alert' });
+    const ok = await UI.confirmAction({ title: 'Delete this cut?', body: `“${task.title}” and its starter steps will be removed. Logged session time stays in the Tally Ledger.`, confirmLabel: 'Delete cut', tone: 'alert' });
     if (!ok) return;
     if (isPlaying && appState.activeTimerSession.taskId === taskId) pauseTimer({});
     p.tasks = p.tasks.filter(t => t.id !== taskId);
@@ -1275,7 +1275,7 @@ async function deleteProject(projectId) {
     const proj = findProject(projectId);
     if (!proj) return;
     const count = getAllDescendants(projectId).length;
-    const ok = await UI.confirm({
+    const ok = await UI.confirmAction({
         title: `Delete “${proj.title}”?`,
         body: `This removes the sheet${count ? `, its ${count} phases/tracks` : ''} and all their cuts from every synced device. Export a JSON backup first if you might want it back.`,
         confirmLabel: 'Delete sheet',
@@ -1338,7 +1338,7 @@ async function completeSheetFromSettings() {
 async function finishSheet(rootId) {
     const p = findProject(rootId);
     if (!p) return;
-    const ok = await UI.confirm({ title: `File “${p.title}” as As-Built?`, body: 'The sheet leaves the bench and moves to the As-Built Archive with a debrief sheet. You can reopen it later.', confirmLabel: 'File as As-Built' });
+    const ok = await UI.confirmAction({ title: `File “${p.title}” as As-Built?`, body: 'The sheet leaves the bench and moves to the As-Built Archive with a debrief sheet. You can reopen it later.', confirmLabel: 'File as As-Built' });
     if (ok) toggleCompleteProject(rootId);
 }
 
@@ -1770,6 +1770,7 @@ window.addEventListener('DOMContentLoaded', () => {
     bindEnter('custom-step-input', addCustomMicroStep);
     bindEnter('scratch-input', submitScratchpadItem);
     bindEnter('new-sheet-input', createNewProject);
+    bindEnter('board-add-phase-input', () => TreeScopeEngine.addPhaseFromBar());
     bindEnter('anchor-stopped', () => document.getElementById('anchor-next').focus());
     bindEnter('anchor-next', confirmAnchor);
     bindEnter('swap-breadcrumb', confirmSwap);

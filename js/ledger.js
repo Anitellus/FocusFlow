@@ -392,7 +392,7 @@ const Ledger = {
     },
 
     async deleteGalleryItem(id) {
-        const ok = await UI.confirm({ title: 'Delete this photo?', body: 'The compressed image and its notes are removed from the Output Log.', confirmLabel: 'Delete photo', tone: 'alert' });
+        const ok = await UI.confirmAction({ title: 'Delete this photo?', body: 'The compressed image and its notes are removed from the Output Log.', confirmLabel: 'Delete photo', tone: 'alert' });
         if (!ok) return;
         const p = this.getOutputProject();
         p.progression.gallery = p.progression.gallery.filter(g => g.id !== id);

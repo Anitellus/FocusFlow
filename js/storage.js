@@ -621,7 +621,7 @@ function importDataJSON(event) {
             return;
         }
         const label = imported.schema === 'sectioncut_tally' ? 'Sectioncut Tally' : 'FocusFlow';
-        const ok = await UI.confirm({
+        const ok = await UI.confirmAction({
             title: 'Restore this backup?',
             body: `This replaces the workspace on this device with the ${label} backup “${file.name}” (${imported.projects.length} sheets and tracks). Signed in, the restore also syncs to your other devices.`,
             confirmLabel: 'Restore backup',

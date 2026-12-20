@@ -1,6 +1,6 @@
 // ============================================================================
 // Sectioncut Tally | Notices, Modals & Tally Stamp (js/ui.js)
-// Replaces every native alert()/confirm()/prompt() with in-page equivalents.
+// In-page notices and dialogs: the app never uses native browser popups.
 // ============================================================================
 
 const UI = {
@@ -71,8 +71,8 @@ const UI = {
         return true;
     },
 
-    // --- Promise-based confirm (replaces confirm()) ---
-    confirm({ title, body = '', confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'ink' }) {
+    // --- Promise-based confirmation dialog ---
+    confirmAction({ title, body = '', confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'ink' }) {
         return new Promise(resolve => {
             const modal = document.getElementById('confirm-modal');
             if (!modal) { resolve(false); return; }
@@ -107,7 +107,7 @@ const UI = {
             cancel.classList.toggle('hidden', !dismissible);
             if (dismissible) modal.removeAttribute('data-no-esc'); else modal.setAttribute('data-no-esc', '');
             list.innerHTML = options.map((o, i) => `
-                <button type="button" class="choice-option ${o.recommended ? 'is-recommended' : ''}" data-choice-index="${i}">
+                <button class="choice-option ${o.recommended ? 'is-recommended' : ''}" data-choice-index="${i}">
                     <span class="choice-label">${esc(o.label)}${o.recommended ? ' <span class="label-mono">Suggested</span>' : ''}</span>
                     <span class="choice-detail">${esc(o.detail || '')}</span>
                 </button>`).join('');
@@ -125,7 +125,7 @@ const UI = {
         });
     },
 
-    // --- Tally Stamp (replaces confetti) ---
+    // --- Tally Stamp: the completion mark ---
     stamp(mainText, subText = '') {
         const el = document.getElementById('tally-stamp');
         if (!el) return;
