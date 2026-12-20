@@ -1742,8 +1742,30 @@ function bindEnter(id, fn) {
 // 16. MASTER RENDER & STARTUP
 // ============================================================================
 
+// Keeps the Operator pointed at something real: a sheet that is on the bench,
+// and a pending cut on its current track when none is selected.
+function ensureBenchFocus() {
+    let active = getActiveProject();
+    let root = active ? getRootProject(active) : null;
+    if (!root || root.isParked || root.completedAt) {
+        if (isPlaying) return;
+        const fallback = getHeadlinerProject() || getCopilotProject();
+        if (!fallback) return;
+        appState.activeProjectId = fallback.id;
+        root = fallback;
+    }
+    const leaf = resolveCurrentLeaf(root);
+    const current = (leaf.tasks || []).find(t => t.id === leaf.activeTaskId);
+    if (!isPlaying && (!current || current.isCompleted)) {
+        const pending = (leaf.tasks || []).filter(t => !t.isCompleted);
+        const next = pending.find(t => t.isOnDeck) || pending[0];
+        leaf.activeTaskId = next ? next.id : null;
+    }
+}
+
 function renderApp() {
     enforceProjectSlotLimits();
+    ensureBenchFocus();
     document.documentElement.setAttribute('data-theme', appState.theme);
     document.documentElement.classList.toggle('reduce-motion', !!appState.reduceMotion);
     if (currentMode === 'operator') {

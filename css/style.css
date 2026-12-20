@@ -352,7 +352,7 @@ input[type="range"].range { width: 100%; accent-color: var(--accent-blueprint); 
     padding: 16px;
     background: var(--scrim);
 }
-.modal-layer.modal-sheet {
+.modal-sheet {
     width: 100%; max-width: 520px; max-height: calc(100vh - 32px);
     display: flex; flex-direction: column;
     background: var(--surface-sheet);
@@ -788,8 +788,8 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 }
 
 @media (max-width: 640px) {
-    .title-block { grid-template-columns: auto 1fr auto; }
-    .tb-cell { padding: 6px 8px; gap: 6px; }
+    .title-block { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .tb-cell { padding: 6px 6px; gap: 4px; }
     .mode-btn { padding: 7px 9px; letter-spacing: .08em; }
     .mode-btn .mode-sub { display: none; }
     .dial { width: 236px; height: 236px; }

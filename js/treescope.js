@@ -5,7 +5,7 @@
 // ============================================================================
 
 const TreeScopeEngine = {
-    isFitScreen: true,
+    isFitScreen: typeof window === 'undefined' || window.innerWidth >= 900, // phones start in scroll mode
     columnLayout: [],        // e.g. [[phaseA], [phaseB, phaseC]]
     combiningSubId: null,
     activeProjectId: null,   // root sheet shown on the board
