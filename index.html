@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="Sectioncut Tally: a calm drafting-room workbench for one cut at a time.">
+    <meta name="description" content="Sectioncut Tally: a calm workbench for one task at a time.">
     <title>Sectioncut Tally</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='14' cy='16' r='11' fill='%23fffdf8' stroke='%23181c22' stroke-width='2'/%3E%3Cpath d='M3 16h22' stroke='%23181c22' stroke-width='2'/%3E%3Cpath d='M25 16l6-5v10z' fill='%23181c22'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -70,22 +70,22 @@
                 <text x="14" y="12.6" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="6.2" font-weight="600" fill="currentColor">01</text>
                 <text x="14" y="23.4" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="6.2" font-weight="600" fill="currentColor">A</text>
             </svg>
-            <div class="hidden md:block leading-tight">
+            <div class="brand-text leading-tight">
                 <div class="wordmark">SECTIONCUT TALLY</div>
-                <div class="wordmark-sub" id="title-block-date">Sheet 01 · Field Bench</div>
+                <div class="wordmark-sub" id="title-block-date"></div>
             </div>
-            <button class="btn-icon" onclick="UI.openModal('guide-modal')" aria-label="Workbench Guide" title="Workbench Guide">
+            <button class="btn-icon" onclick="openWelcome()" aria-label="How it works" title="How it works">
                 <i data-lucide="help-circle" class="w-4 h-4"></i>
             </button>
         </div>
 
         <div class="tb-cell tb-center">
-            <div class="mode-toggle" role="tablist" aria-label="Cognitive mode">
+            <div class="mode-toggle" role="tablist" aria-label="Screen">
                 <button class="mode-btn is-active" id="mode-btn-operator" role="tab" onclick="enterOperatorMode()" title="Operator (Alt+1)">
-                    Operator <span class="mode-sub">Execute</span>
+                    <span data-l="operator">Operator</span> <span class="mode-sub" data-l="operatorSub">Execute</span>
                 </button>
                 <button class="mode-btn" id="mode-btn-architect" role="tab" onclick="enterArchitectMode()" title="Architect (Alt+2)">
-                    Architect <span class="mode-sub">Plan &amp; Slice</span>
+                    <span data-l="architect">Architect</span> <span class="mode-sub" data-l="architectSub">Plan &amp; Slice</span>
                 </button>
             </div>
         </div>
@@ -143,75 +143,24 @@
          MODE 1: OPERATOR VIEW
          ====================================================================== -->
     <main id="view-operator" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-24">
-        <div class="max-w-3xl mx-auto space-y-6">
+        <div class="max-w-2xl mx-auto space-y-4">
 
-            <!-- Sheet GPS card -->
-            <section id="gps-card" class="sheet gps-card">
+            <!-- Shown when there is no open task -->
+            <section id="start-card" class="sheet start-card hidden"></section>
+
+            <!-- One task, one stopwatch -->
+            <section id="bench-card" class="sheet bench-card hidden">
                 <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
-
-                <!-- Band A: Sheet Horizon & Phase Rail -->
-                <div class="gps-band">
-                    <div class="band-label label-mono"><span class="band-letter">A</span> Sheet Horizon</div>
-                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2 flex-wrap" id="gps-slot-row"></div>
-                            <h1 id="gps-title" class="gps-title truncate">—</h1>
-                            <p id="gps-goal" class="text-sm text-ink2 truncate"></p>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <div class="text-right mr-1">
-                                <div class="label-mono">Tallied</div>
-                                <div id="gps-time" class="mono text-sm text-ink">00:00:00</div>
-                            </div>
-                            <button class="btn-icon" onclick="openProjectSettingsModal()" title="Sheet settings: title, North Star, target date" aria-label="Sheet settings"><i data-lucide="settings-2" class="w-4 h-4"></i></button>
-                            <button class="btn btn-sm" onclick="enterArchitectMode('board')"><i data-lucide="layout-panel-left" class="w-3.5 h-3.5"></i> Board</button>
-                        </div>
-                    </div>
-                    <div class="mt-3 space-y-2">
-                        <div class="flex items-center justify-between text-xs">
-                            <span id="gps-track-label" class="text-ink2 truncate"></span>
-                            <span id="gps-pct" class="mono text-muted shrink-0">0%</span>
-                        </div>
-                        <div class="progress-rule"><div id="gps-bar" class="progress-fill" style="width:0%"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
-                        <div id="gps-phase-rail" class="phase-rail"></div>
-                        <div id="gps-track-chips" class="flex flex-wrap gap-1.5"></div>
-                    </div>
-                </div>
-
-                <!-- Band B: Anchor Strip -->
-                <div class="gps-band anchor-band">
-                    <div class="band-label label-mono"><span class="band-letter">B</span> Anchor</div>
-                    <div id="gps-anchor"></div>
-                </div>
-
-                <!-- Band C: Front Rail -->
-                <div class="gps-band">
-                    <div class="flex items-center justify-between mb-2.5">
-                        <div class="band-label label-mono" style="margin-bottom:0"><span class="band-letter">C</span> Front Rail <span id="rail-count" class="mono">0/3</span></div>
-                        <button class="btn btn-ghost btn-sm" onclick="enterArchitectMode('board')">Curate on the board <i data-lucide="arrow-right" class="w-3 h-3"></i></button>
-                    </div>
-                    <div id="front-rail" class="front-rail"></div>
-                </div>
-            </section>
-
-            <!-- Active Drafting Stage -->
-            <section id="drafting-stage" class="sheet stage-card">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2 mb-1">
-                            <span id="stage-tag" class="tag tag-slice">⚡ Ready Cut</span>
-                            <span id="stage-track" class="label-mono truncate"></span>
-                        </div>
-                        <h2 id="stage-title" class="stage-title">Select a cut to begin</h2>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0 relative">
-                        <button class="btn btn-sm" onclick="openNightStudio()" title="Night Studio deep focus room"><i data-lucide="moon-star" class="w-3.5 h-3.5"></i> Night Studio</button>
-                        <button class="btn-icon" data-popover-trigger onclick="UI.togglePopover('audio-popover', event)" aria-label="Audio" title="Audio cues">
+                <div class="bench-tools">
+                    <span id="bench-project" class="bench-project"></span>
+                    <div class="flex items-center gap-1 shrink-0 relative">
+                        <button class="btn btn-ghost btn-sm" onclick="openNightStudio()" title="Full screen, only your task and the stopwatch"><i data-lucide="moon-star" class="w-4 h-4"></i> <span data-l="nightStudio">Night Studio</span></button>
+                        <button class="btn-icon" data-popover-trigger onclick="UI.togglePopover('audio-popover', event)" aria-label="Sounds" title="Sounds">
                             <i data-lucide="volume-2" class="w-4 h-4" id="audio-icon"></i>
                         </button>
                         <div id="audio-popover" class="popover hidden" style="right: 0; top: 40px;">
                             <div class="popover-head">
-                                <span class="label-mono">Audio Cues</span>
+                                <span class="label-mono" data-l="audioCues">Audio Cues</span>
                                 <button class="btn btn-sm" id="audio-mute-btn" onclick="toggleMuteAudio()">Mute</button>
                             </div>
                             <div class="space-y-3">
@@ -220,7 +169,7 @@
                                     <input type="range" class="range" id="audio-volume" min="0" max="100" value="70" oninput="updateVolume(this.value)">
                                 </div>
                                 <div>
-                                    <span class="label-mono field-label">Cue profile</span>
+                                    <span class="label-mono field-label">Sound</span>
                                     <div class="seg w-full" id="audio-family-seg">
                                         <button class="seg-btn flex-1" data-family="pencil" onclick="changeAudioFamily('pencil')">Pencil click</button>
                                         <button class="seg-btn flex-1" data-family="woodblock" onclick="changeAudioFamily('woodblock')">Woodblock</button>
@@ -228,7 +177,7 @@
                                     </div>
                                 </div>
                                 <div class="rule-t pt-3 space-y-2">
-                                    <label class="toggle-row"><span>Time pulse while in flow</span><input type="checkbox" class="switch" id="time-pulse-toggle" onchange="updateTimePulse()"></label>
+                                    <label class="toggle-row"><span>Soft tick while the stopwatch runs</span><input type="checkbox" class="switch" id="time-pulse-toggle" onchange="updateTimePulse()"></label>
                                     <div class="flex items-center gap-2 text-xs text-ink2">
                                         <span>Every</span>
                                         <select id="jitter-audio-base" class="field field-sm" style="width:auto" onchange="updateTimePulse()">
@@ -244,117 +193,87 @@
                                             <option value="60">60s</option>
                                         </select>
                                     </div>
-                                    <p class="text-[11px] text-muted">A soft tick that makes passing time audible without a countdown.</p>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <div class="dial-row">
-                    <div class="dial-side order-2 sm:order-1">
-                        <button id="btn-slice" class="btn btn-ochre btn-slice" onclick="openTaskSlicerModal()" title="Break this cut into smaller Ready Cuts">
-                            <i data-lucide="scissors" class="w-5 h-5"></i>
-                            <span>Slice It</span>
-                        </button>
-                    </div>
-                    <div class="dial-wrap order-1 sm:order-2">
-                        <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
-                        <button id="main-dial" class="dial" onclick="toggleTimer()" aria-label="Start or pause the clock (Space)">
-                            <svg viewBox="0 0 320 320" aria-hidden="true" data-dial-svg></svg>
-                            <span class="dial-center">
-                                <span class="dial-state" data-dial-state>Ready on the bench</span>
-                                <span class="dial-time" data-dial-time>00:00</span>
-                                <span class="dial-box" data-dial-box>Open flow</span>
-                            </span>
-                        </button>
-                    </div>
-                    <div class="dial-side order-3">
-                        <button id="btn-tally" class="btn btn-cut btn-tally" onclick="completeActiveTask()" title="Stamp this cut as done">
-                            <i data-lucide="check" class="w-5 h-5"></i>
-                            <span>Tally Done</span>
-                        </button>
-                    </div>
+                <div id="left-off"></div>
+                <h1 id="stage-title" class="stage-title"></h1>
+                <span id="stage-tag" class="tag hidden"></span>
+                <button id="main-dial" class="dial" onclick="toggleTimer()" aria-label="Start or pause the stopwatch (Space)">
+                    <svg viewBox="0 0 320 320" aria-hidden="true" data-dial-svg></svg>
+                    <span class="dial-center">
+                        <span class="dial-state" data-dial-state></span>
+                        <span class="dial-time" data-dial-time>00:00</span>
+                        <span class="dial-box" data-dial-box></span>
+                    </span>
+                </button>
+                <div class="bench-actions">
+                    <button id="btn-start" class="btn btn-ink btn-xl" onclick="toggleTimer()">Start</button>
+                    <button id="btn-tally" class="btn btn-cut btn-xl" onclick="completeActiveTask()"><i data-lucide="check" class="w-5 h-5"></i> Done</button>
                 </div>
+                <p id="today-line" class="today-line"></p>
+            </section>
 
-                <!-- Tiny Starter Steps -->
-                <div class="recessed starter-steps">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="label-mono">Tiny Starter Steps · 2-minute ignition</span>
-                        <span id="steps-summary" class="mono text-xs text-muted">0/0</span>
+            <!-- Everything else, closed until asked for -->
+            <section id="details-card" class="sheet details-card hidden">
+                <button id="details-toggle" class="drawer-toggle" aria-expanded="false" aria-controls="details-body" onclick="toggleDetails()">
+                    <span>Details</span>
+                    <i data-lucide="chevron-down" class="chev w-4 h-4"></i>
+                </button>
+                <div id="details-body" class="hidden">
+                    <div class="details-group">
+                        <h2 class="details-title">Next up</h2>
+                        <div id="next-up" class="front-rail"></div>
+                        <div class="flex gap-2 mt-3">
+                            <input id="quick-add-input" class="field" placeholder="Add a task…" aria-label="Add a task" maxlength="200">
+                            <button class="btn" onclick="handleAddTask()">Add</button>
+                        </div>
                     </div>
-                    <div class="flex flex-wrap gap-1.5 mb-2">
-                        <button class="preset-btn" onclick="addPresetMicroStep('Open the file', 2)">+ Open file</button>
-                        <button class="preset-btn" onclick="addPresetMicroStep('Jot 3 rough notes', 3)">+ 3 rough notes</button>
-                        <button class="preset-btn" onclick="addPresetMicroStep('Do 1 ugly pass', 5)">+ 1 ugly pass</button>
-                    </div>
-                    <div id="steps-list"></div>
-                    <div class="flex gap-2 mt-2">
-                        <input id="custom-step-input" class="field field-sm" placeholder="Add a tiny physical action…" maxlength="120">
-                        <button class="btn btn-sm" onclick="addCustomMicroStep()">Add</button>
-                    </div>
-                </div>
-
-                <!-- Spec Drawer -->
-                <div class="mt-2">
-                    <button id="spec-toggle" class="drawer-toggle" aria-expanded="false" onclick="toggleSpecDrawer()">
-                        <span class="flex items-center gap-2"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Spec · notes, readiness, box &amp; date</span>
-                        <i data-lucide="chevron-down" class="chev w-3.5 h-3.5"></i>
-                    </button>
-                    <div id="spec-drawer" class="hidden recessed p-3 space-y-3">
+                    <div class="details-group space-y-3">
+                        <h2 class="details-title">This task</h2>
                         <div>
-                            <label class="label-mono field-label" for="spec-notes">Acceptance notes</label>
-                            <textarea id="spec-notes" rows="2" class="field" placeholder="What does done look like for this one cut?"></textarea>
+                            <div class="flex items-center justify-between mb-2"><span class="label-mono" data-l="steps">Tiny Starter Steps</span><span id="steps-summary" class="mono text-xs text-muted"></span></div>
+                            <div id="steps-list"></div>
+                            <div class="flex gap-2 mt-2">
+                                <input id="custom-step-input" class="field field-sm" placeholder="Something you can do in 2 minutes…" aria-label="Add a small step" maxlength="120">
+                                <button class="btn btn-sm" onclick="addCustomMicroStep()">Add</button>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 mt-2">
+                                <button class="preset-btn" onclick="addMicroStep('Open the file')">+ Open file</button>
+                                <button class="preset-btn" onclick="addMicroStep('Jot 3 rough notes')">+ 3 rough notes</button>
+                                <button class="preset-btn" onclick="addMicroStep('Do 1 ugly pass')">+ 1 ugly pass</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="label-mono field-label" for="spec-notes" data-l="taskNotes">Acceptance notes</label>
+                            <textarea id="spec-notes" rows="2" class="field" placeholder="What does done look like?"></textarea>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label class="label-mono field-label" for="spec-readiness">Readiness</label>
+                                <label class="label-mono field-label" for="spec-readiness" data-l="readiness">Readiness</label>
                                 <select id="spec-readiness" class="field" onchange="changeActiveTaskReadiness(this.value)">
-                                    <option value="slice">⚡ Ready Cut</option>
-                                    <option value="spike">🔍 20m Spike</option>
-                                    <option value="boulder">🐘 Boulder</option>
+                                    <option value="slice" data-l="ready">⚡ Ready Task</option>
+                                    <option value="spike" data-l="spike">🔍 20m Spike</option>
+                                    <option value="boulder" data-l="boulder">🐘 Boulder</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="label-mono field-label" for="spec-box">Optional box (min)</label>
-                                <input id="spec-box" type="number" min="0" max="999" class="field mono" placeholder="Open flow" onchange="handleActiveTaskEstimateChange(this.value)">
+                                <label class="label-mono field-label" for="spec-box" data-l="timeBox">Optional box (min)</label>
+                                <input id="spec-box" type="number" min="0" max="999" class="field mono" data-l-ph="openFlow" onchange="handleActiveTaskEstimateChange(this.value)">
                             </div>
                             <div>
-                                <label class="label-mono field-label" for="spec-date">Optional target date</label>
+                                <label class="label-mono field-label" for="spec-date" data-l="dueDate">Optional target date</label>
                                 <input id="spec-date" type="date" class="field mono">
                             </div>
                         </div>
+                        <button class="btn btn-sm" onclick="openTaskSlicerModal()"><i data-lucide="scissors" class="w-3.5 h-3.5"></i> <span data-l="sliceIt">Slice It</span></button>
                     </div>
-                </div>
-            </section>
-
-            <!-- Current Track Sheet -->
-            <section id="track-sheet" class="sheet p-4 sm:p-5 space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="label-mono">Current Track</div>
-                        <h3 id="track-title" class="text-sm font-semibold text-ink truncate">—</h3>
+                    <div class="details-group">
+                        <h2 class="details-title">This project</h2>
+                        <div id="project-details"></div>
                     </div>
-                    <span id="track-progress" class="mono text-xs text-muted">0/0 tallied</span>
-                </div>
-                <div id="track-list" class="space-y-2"></div>
-                <div class="flex flex-col sm:flex-row gap-2">
-                    <input id="quick-add-input" class="field" placeholder="Add a cut to this track…" maxlength="200">
-                    <div class="flex gap-2">
-                        <select id="quick-add-type" class="field" style="width:auto" aria-label="Readiness">
-                            <option value="slice">⚡ Ready</option>
-                            <option value="spike">🔍 Spike</option>
-                            <option value="boulder">🐘 Boulder</option>
-                        </select>
-                        <button class="btn btn-ink" onclick="handleAddTask()">Add</button>
-                    </div>
-                </div>
-                <div id="track-done-wrap" class="hidden rule-t pt-2">
-                    <button id="track-done-toggle" class="drawer-toggle" aria-expanded="false" onclick="toggleCompletedTasksDrawer()">
-                        <span id="track-done-label">Tallied cuts (0)</span>
-                        <i data-lucide="chevron-down" class="chev w-3.5 h-3.5"></i>
-                    </button>
-                    <div id="track-done-list" class="space-y-1.5 hidden"></div>
                 </div>
             </section>
         </div>
@@ -366,138 +285,92 @@
     <div id="view-architect" class="flex-1 flex flex-col overflow-hidden hidden">
         <nav class="arch-nav shrink-0">
             <div class="arch-tabs" role="tablist">
-                <button class="arch-tab" id="arch-tab-board" onclick="switchView('board')"><span class="tab-num">01</span> Sectioncut Board</button>
-                <button class="arch-tab" id="arch-tab-vault" onclick="switchView('vault')"><span class="tab-num">02</span> Flat File Vault</button>
-                <button class="arch-tab" id="arch-tab-horizons" onclick="switchView('horizons')"><span class="tab-num">03</span> Horizons</button>
-                <button class="arch-tab" id="arch-tab-ledger" onclick="switchView('ledger')"><span class="tab-num">04</span> Tally Ledger</button>
+                <button class="arch-tab" id="arch-tab-plan" onclick="switchView('plan')">Plan</button>
+                <button class="arch-tab" id="arch-tab-parked" onclick="switchView('parked')">Parked &amp; Finished</button>
+                <button class="arch-tab" id="arch-tab-progress" onclick="switchView('progress')">Progress</button>
             </div>
-            <button class="btn btn-sm shrink-0" onclick="BlueprintEngine.openModal()"><i data-lucide="file-input" class="w-3.5 h-3.5"></i> Import Blueprint</button>
         </nav>
 
-        <!-- 01 Sectioncut Board -->
-        <main id="view-board-container" class="flex-1 flex flex-col overflow-hidden hidden">
+        <!-- Plan: tasks (one phase or the whole tree) and calendar -->
+        <main id="view-plan-container" class="flex-1 flex flex-col overflow-hidden hidden">
             <div class="board-bar shrink-0">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                    <select id="board-project-select" class="field field-sm" style="max-width:220px" onchange="TreeScopeEngine.switchProject(this.value)" aria-label="Root sheet"></select>
-                    <div class="flex items-center gap-1.5">
-                        <input id="board-add-phase-input" class="field field-sm" style="width:170px" placeholder="+ Add phase…" maxlength="80">
-                        <button class="btn btn-sm" onclick="TreeScopeEngine.addPhaseFromBar()">Add</button>
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <div class="seg shrink-0">
+                        <button class="seg-btn" data-pane="tasks" onclick="PlanView.setPane('tasks')">Tasks</button>
+                        <button class="seg-btn" data-pane="calendar" onclick="PlanView.setPane('calendar')">Calendar</button>
                     </div>
-                    <button id="board-goal-btn" class="btn btn-ghost btn-sm" onclick="TreeScopeEngine.toggleGoal()"><i data-lucide="compass" class="w-3.5 h-3.5"></i> North Star</button>
+                    <select id="board-project-select" class="field field-sm board-project" onchange="TreeScopeEngine.switchProject(this.value)" aria-label="Project"></select>
                 </div>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <span id="board-rail-pill" class="tag tag-quiet">★ Rail 0/3</span>
-                    <button id="board-fit-btn" class="btn btn-sm" onclick="TreeScopeEngine.toggleFitScreen()" title="Fit columns to screen or scroll">Fit</button>
-                    <button class="btn btn-sm" onclick="TreeScopeEngine.autoStackColumns()" title="Stack columns in pairs">⊞ Stack</button>
-                    <button class="btn btn-sm" onclick="TreeScopeEngine.resetLayout()" title="One column per phase">⎌ Separate</button>
-                    <select id="board-depth-select" class="field field-sm" style="width:auto" onchange="TreeScopeEngine.applyDepthFilter(this.value)" aria-label="Depth">
-                        <option value="1">L1 · Phases</option>
-                        <option value="2">L2 · + Tracks</option>
-                        <option value="3" selected>L3 · + Cuts</option>
-                        <option value="4">L4 · + Micro-steps</option>
-                    </select>
-                    <button class="btn btn-sm" onclick="TreeScopeEngine.toggleFullscreen()" title="Fullscreen board (Esc to exit)"><i id="board-fs-icon" data-lucide="maximize-2" class="w-3.5 h-3.5"></i></button>
+                <div class="relative shrink-0">
+                    <button class="btn btn-sm" data-popover-trigger onclick="UI.togglePopover('plan-more', event)"><i data-lucide="ellipsis" class="w-4 h-4"></i> More</button>
+                    <div id="plan-more" class="popover menu hidden" style="right: 0; top: 36px;"></div>
                 </div>
             </div>
-            <div id="board-goal-panel" class="hidden px-4 py-2 rule-b text-sm text-ink2" style="background: var(--surface-highlight)"></div>
-            <div id="board-stage" class="flex-1 overflow-hidden p-4 relative"></div>
-        </main>
-
-        <!-- 02 Flat File Vault -->
-        <main id="view-vault-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
-            <div class="max-w-4xl mx-auto space-y-5">
-                <div class="view-head">
-                    <div>
-                        <div class="label-mono">02 · Flat File Vault</div>
-                        <h1 class="view-title">Two sheets on the bench. Everything else is filed.</h1>
-                        <p class="view-sub">Slot 1 holds deep work, slot 2 a lighter maintenance or habit sheet. Parked sheets wait safely in the Flat File.</p>
-                    </div>
-                    <button class="text-left" onclick="openSprintReviewModal()" title="30-day cycle checkpoint">
-                        <div class="flex items-center justify-between gap-4"><span id="cycle-label" class="label-mono">Cycle day 1 / 30</span><span id="cycle-left" class="mono text-xs text-blueprint">30d left</span></div>
-                        <div class="cycle-bar"><div id="cycle-fill" class="cycle-fill" style="width:3%"></div></div>
-                    </button>
+            <div id="plan-tasks" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16"></div>
+            <div id="board-tree-bar" class="tree-bar shrink-0 hidden">
+                <button class="btn btn-sm" onclick="PlanView.setWholeTree(false)"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to simple view</button>
+                <div class="flex items-center gap-1.5">
+                    <input id="board-add-phase-input" class="field field-sm" style="width:160px" placeholder="Add another column…" aria-label="Add another column" maxlength="80">
+                    <button class="btn btn-sm" onclick="TreeScopeEngine.addPhaseFromBar()">Add</button>
                 </div>
-
-                <div class="sheet p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
-                    <span class="label-mono shrink-0">New sheet</span>
-                    <input id="new-sheet-input" class="field" placeholder="Title of a new root sheet…" maxlength="100">
-                    <button class="btn btn-ink shrink-0" onclick="createNewProject()"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create sheet</button>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <section class="sheet slot-card headliner">
-                        <div class="flex items-center justify-between mb-3"><span class="slot-badge">Slot 1 · Headliner Sheet</span><span class="label-mono">Deep work</span></div>
-                        <div id="vault-headliner"></div>
-                    </section>
-                    <section class="sheet slot-card copilot">
-                        <div class="flex items-center justify-between mb-3"><span class="slot-badge copilot">Slot 2 · Co-Pilot Sheet</span><span class="label-mono">Optional</span></div>
-                        <div id="vault-copilot"></div>
-                    </section>
-                </div>
-
-                <section class="sheet p-4">
-                    <div class="flex items-center justify-between rule-b pb-2 mb-1">
-                        <span class="label-mono"><i data-lucide="archive" class="w-3.5 h-3.5 inline -mt-0.5"></i> Flat File · parked sheets (<span id="vault-parked-count">0</span>)</span>
-                    </div>
-                    <div id="vault-parked"></div>
-                </section>
-
-                <section class="sheet p-4">
-                    <div class="flex items-center justify-between rule-b pb-2 mb-1">
-                        <span class="label-mono"><i data-lucide="stamp" class="w-3.5 h-3.5 inline -mt-0.5"></i> As-Built Archive (<span id="vault-done-count">0</span>)</span>
-                    </div>
-                    <div id="vault-done"></div>
-                </section>
             </div>
-        </main>
-
-        <!-- 03 Horizons -->
-        <main id="view-horizons-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
-            <div class="max-w-6xl mx-auto space-y-5">
-                <div class="view-head">
-                    <div>
-                        <div class="label-mono">03 · Horizons</div>
-                        <h1 class="view-title">Calm schedule</h1>
-                        <p class="view-sub">Dates are optional. Anything past due simply waits for a gentle recalibration.</p>
+            <div id="board-stage" class="flex-1 overflow-hidden p-4 relative hidden"></div>
+            <div id="plan-calendar" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+                <div class="max-w-5xl mx-auto space-y-4 pt-4">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-1">
+                            <button class="btn-icon" onclick="navigateCalendarMonth(-1)" aria-label="Previous month"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                            <span id="horizons-month" class="mono text-sm text-ink" style="min-width:132px;text-align:center"></span>
+                            <button class="btn-icon" onclick="navigateCalendarMonth(1)" aria-label="Next month"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                            <button class="btn btn-sm" onclick="resetCalendarToToday()">Today</button>
+                        </div>
+                        <select id="horizons-filter" class="field field-sm" style="width:auto;max-width:220px" onchange="changeCalendarProjectFilter(this.value)" aria-label="Filter by project"></select>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <select id="horizons-filter" class="field field-sm" style="width:auto;max-width:220px" onchange="changeCalendarProjectFilter(this.value)" aria-label="Filter by sheet"></select>
-                        <button class="btn-icon" onclick="navigateCalendarMonth(-1)" aria-label="Previous month"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-                        <span id="horizons-month" class="mono text-sm text-ink" style="min-width:132px;text-align:center">—</span>
-                        <button class="btn-icon" onclick="navigateCalendarMonth(1)" aria-label="Next month"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
-                        <button class="btn btn-sm" onclick="resetCalendarToToday()">Today</button>
-                    </div>
-                </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <section class="sheet horizon-card"><div class="flex justify-between"><span class="label-mono">Due today</span><span id="horizon-count-today" class="mono text-xs text-muted">0</span></div><div id="horizon-list-today" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
                     <section class="sheet horizon-card"><div class="flex justify-between"><span class="label-mono">Next 7 days</span><span id="horizon-count-week" class="mono text-xs text-muted">0</span></div><div id="horizon-list-week" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
-                    <section class="sheet horizon-card recal"><div class="flex justify-between"><span class="label-mono" style="color:var(--accent-ochre)">Gentle recalibration</span><span id="horizon-count-recalibrate" class="mono text-xs text-ochre">0</span></div><div id="horizon-list-recalibrate" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
+                    <section class="sheet horizon-card recal"><div class="flex justify-between"><span class="label-mono" style="color:var(--accent-ochre)" data-l="pastDue">Gentle recalibration</span><span id="horizon-count-recalibrate" class="mono text-xs text-ochre">0</span></div><div id="horizon-list-recalibrate" class="space-y-1.5 max-h-52 overflow-y-auto"></div></section>
                 </div>
                 <section class="sheet p-3 sm:p-4">
                     <div class="cal-grid mb-1"><span class="cal-dow">Sun</span><span class="cal-dow">Mon</span><span class="cal-dow">Tue</span><span class="cal-dow">Wed</span><span class="cal-dow">Thu</span><span class="cal-dow">Fri</span><span class="cal-dow">Sat</span></div>
                     <div id="horizons-grid" class="cal-grid"></div>
                 </section>
+                </div>
             </div>
         </main>
 
-        <!-- 04 Tally Ledger -->
-        <main id="view-ledger-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
-            <div class="max-w-5xl mx-auto space-y-4">
-                <div class="view-head">
-                    <div>
-                        <div class="label-mono">04 · Tally Ledger</div>
-                        <h1 class="view-title">Momentum &amp; output</h1>
-                        <p class="view-sub">Five quiet gauges and a log of what the work produced.</p>
-                    </div>
+        <main id="view-parked-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+            <div class="max-w-3xl mx-auto space-y-4 pt-5">
+                <section class="sheet p-4">
+                    <h2 class="details-title">Parked (<span id="parked-count">0</span>)</h2>
+                    <p class="text-xs text-ink2 mb-1">Set aside for later. You keep two projects active at a time, so nothing gets lost.</p>
+                    <div id="parked-list"></div>
+                </section>
+                <section class="sheet p-4">
+                    <h2 class="details-title">Finished (<span id="finished-count">0</span>)</h2>
+                    <div id="finished-list"></div>
+                </section>
+                <button class="btn btn-ghost btn-sm" onclick="openSprintReviewModal()"><i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> 30-day check-in</button>
+            </div>
+        </main>
+
+        <main id="view-progress-container" class="flex-1 overflow-y-auto px-4 sm:px-8 pb-16 hidden">
+            <div class="max-w-3xl mx-auto space-y-3 pt-5">
+                <div class="flex items-center justify-between gap-3">
+                    <h1 class="view-title">Progress</h1>
                     <div class="seg">
                         <button class="seg-btn" data-ledger-range="1" onclick="Ledger.setRange(1)">Today</button>
-                        <button class="seg-btn" data-ledger-range="7" onclick="Ledger.setRange(7)">7d</button>
-                        <button class="seg-btn" data-ledger-range="30" onclick="Ledger.setRange(30)">30d</button>
+                        <button class="seg-btn" data-ledger-range="7" onclick="Ledger.setRange(7)">7 days</button>
+                        <button class="seg-btn" data-ledger-range="30" onclick="Ledger.setRange(30)">30 days</button>
                         <button class="seg-btn" data-ledger-range="9999" onclick="Ledger.setRange(9999)">All</button>
                     </div>
                 </div>
-                <div id="ledger-momentum" class="space-y-4"></div>
-                <div id="ledger-output"></div>
+                <div id="ledger-momentum" class="space-y-3"></div>
+                <button id="ledger-more-toggle" class="drawer-toggle" aria-expanded="false" onclick="Ledger.toggleDetail()"><span>More detail</span><i data-lucide="chevron-down" class="chev w-4 h-4"></i></button>
+                <div id="ledger-more" class="space-y-3 hidden">
+                    <div id="ledger-detail" class="space-y-3"></div>
+                    <div id="ledger-output"></div>
+                </div>
             </div>
         </main>
     </div>
@@ -506,101 +379,48 @@
          NIGHT STUDIO (ambient deep-focus room)
          ====================================================================== -->
     <div id="night-studio" class="studio atm-rain hidden" role="dialog" aria-label="Night Studio">
-        <div class="studio-scene" aria-hidden="true">
-            <div class="studio-iso"></div>
-            <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin slice">
-                <defs>
-                    <linearGradient id="glassGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="rgba(120,150,190,0.16)"/>
-                        <stop offset="1" stop-color="rgba(40,60,90,0.05)"/>
-                    </linearGradient>
-                </defs>
-                <!-- window opening -->
-                <rect class="scene-window-glass" x="520" y="60" width="560" height="560"/>
-                <g class="scene-stars">
-                    <circle class="scene-star" cx="580" cy="110" r="1.4"/><circle class="scene-star" cx="690" cy="160" r="1"/>
-                    <circle class="scene-star" cx="860" cy="98" r="1.2"/><circle class="scene-star" cx="980" cy="150" r="1"/>
-                    <circle class="scene-star" cx="1040" cy="90" r="1.4"/><circle class="scene-star" cx="760" cy="220" r="0.9"/>
-                    <circle class="scene-star" cx="930" cy="240" r="1.1"/><circle class="scene-star" cx="620" cy="260" r="0.8"/>
-                </g>
-                <g class="scene-city">
-                    <rect x="520" y="440" width="54" height="180"/><rect x="574" y="400" width="38" height="220"/>
-                    <rect x="612" y="470" width="70" height="150"/><rect x="682" y="380" width="44" height="240"/>
-                    <rect x="726" y="450" width="60" height="170"/><rect x="786" y="420" width="34" height="200"/>
-                    <rect x="820" y="490" width="80" height="130"/><rect x="900" y="360" width="46" height="260"/>
-                    <rect x="946" y="440" width="58" height="180"/><rect x="1004" y="410" width="76" height="210"/>
-                    <rect class="scene-lit" x="584" y="420" width="5" height="7"/><rect class="scene-lit" x="694" y="400" width="5" height="7"/>
-                    <rect class="scene-lit" x="706" y="430" width="5" height="7"/><rect class="scene-lit" x="912" y="390" width="5" height="7"/>
-                    <rect class="scene-lit" x="926" y="420" width="5" height="7"/><rect class="scene-lit" x="1020" y="440" width="5" height="7"/>
-                    <rect class="scene-lit" x="742" y="470" width="5" height="7"/><rect class="scene-lit" x="960" y="470" width="5" height="7"/>
-                </g>
-                <!-- mullions and frame -->
-                <line class="scene-mullion" x1="800" y1="60" x2="800" y2="620"/>
-                <line class="scene-mullion" x1="520" y1="250" x2="1080" y2="250"/>
-                <line class="scene-mullion" x1="660" y1="60" x2="660" y2="250"/>
-                <line class="scene-mullion" x1="940" y1="60" x2="940" y2="250"/>
-                <rect class="scene-frame" x="520" y="60" width="560" height="560"/>
-                <!-- desk and drafting lamp -->
-                <rect class="scene-desk" x="0" y="760" width="1600" height="240"/>
-                <path class="scene-lamp" d="M1260 760 L1300 560 L1180 470"/>
-                <path class="scene-lamp-head" d="M1150 455 l60 -20 l20 40 l-70 10 z"/>
-            </svg>
-            <div class="studio-rain"></div>
-            <div class="studio-dust"></div>
-            <div class="studio-lightbar"></div>
-            <div class="studio-lamp"></div>
-        </div>
-
         <div class="studio-bar">
-            <span class="studio-chip"><span class="live"></span> Night Studio <span id="studio-clock" class="mono" style="letter-spacing:.04em">--:--</span></span>
+            <span class="studio-chip"><span class="live"></span> <span data-l="nightStudio">Night Studio</span> <span id="studio-clock" class="mono" style="letter-spacing:.04em">--:--</span></span>
             <div class="flex items-center gap-2 flex-wrap">
                 <button class="studio-btn" onclick="openScratchSheet()"><i data-lucide="notebook-pen" class="w-3.5 h-3.5"></i> Scratch Sheet</button>
-                <button class="studio-btn" onclick="toggleStudioDrawer()"><i data-lucide="cloud-rain" class="w-3.5 h-3.5"></i> Atmosphere &amp; Sound</button>
-                <button class="studio-btn" onclick="closeNightStudio()"><i data-lucide="log-out" class="w-3.5 h-3.5"></i> Exit to Bench <span class="mono" style="opacity:.6">Esc</span></button>
+                <button class="studio-btn" onclick="toggleStudioDrawer()"><i data-lucide="palette" class="w-3.5 h-3.5"></i> <span data-l="atmosphere">Atmosphere</span></button>
+                <button class="studio-btn" onclick="closeNightStudio()"><i data-lucide="log-out" class="w-3.5 h-3.5"></i> Exit <span class="mono" style="opacity:.6">Esc</span></button>
             </div>
         </div>
 
         <div id="studio-drawer" class="studio-drawer hidden">
-            <div class="label-mono mb-2">Atmosphere</div>
+            <div class="label-mono mb-2" data-l="atmosphere">Atmosphere</div>
             <div id="studio-atmos-options"></div>
-            <div class="label-mono mt-3 mb-2">Soundscape</div>
-            <div class="studio-seg" id="studio-sound-seg">
-                <button data-sound="off" onclick="setAmbientSound('off')">Silence</button>
-                <button data-sound="rain" onclick="setAmbientSound('rain')">Rain on glass</button>
-                <button data-sound="brown" onclick="setAmbientSound('brown')">Brown noise</button>
-            </div>
-            <div class="mt-3">
-                <div class="flex justify-between"><span class="label-mono">Ambient volume</span><span id="ambient-volume-label" class="mono text-xs" style="color:var(--studio-muted)">40%</span></div>
-                <input type="range" class="range" id="ambient-volume" min="0" max="100" value="40" oninput="setAmbientVolume(this.value)">
-            </div>
             <div class="mt-3 space-y-2">
-                <label class="toggle-row"><span>Breathing glow</span><input type="checkbox" class="switch" id="studio-glow-toggle" onchange="setBreathingGlow(this.checked)"></label>
-                <label class="toggle-row"><span>Still scene (no motion)</span><input type="checkbox" class="switch" id="studio-motion-toggle" onchange="setReduceMotion(this.checked)"></label>
+                <label class="toggle-row"><span data-l="glow">Breathing glow</span><input type="checkbox" class="switch" id="studio-glow-toggle" onchange="setBreathingGlow(this.checked)"></label>
             </div>
         </div>
 
         <div class="studio-main">
             <div>
                 <div class="label-mono" style="color:var(--studio-muted)" id="studio-track">—</div>
-                <h2 id="studio-title" class="studio-title mt-1">Select a cut to begin</h2>
+                <h2 id="studio-title" class="studio-title mt-1"></h2>
             </div>
             <button id="studio-dial" class="dial" onclick="toggleTimer()" aria-label="Start or pause the clock (Space)">
                 <svg viewBox="0 0 320 320" aria-hidden="true" data-dial-svg></svg>
                 <span class="dial-center">
-                    <span class="dial-state" data-dial-state>Ready on the bench</span>
+                    <span class="dial-state" data-dial-state></span>
                     <span class="dial-time" data-dial-time>00:00</span>
-                    <span class="dial-box" data-dial-box>Open flow</span>
+                    <span class="dial-box" data-dial-box></span>
                 </span>
             </button>
-            <p id="studio-step" class="studio-step">Stay with this one cut.</p>
-            <button class="studio-btn" onclick="completeActiveTask()"><i data-lucide="check" class="w-3.5 h-3.5"></i> Tally Done</button>
+            <p id="studio-step" class="studio-step"></p>
+            <div class="bench-actions">
+                <button id="studio-start" class="studio-btn btn-xl justify-center" onclick="toggleTimer()">Start</button>
+                <button class="studio-btn btn-xl justify-center" onclick="completeActiveTask()"><i data-lucide="check" class="w-5 h-5"></i> Done</button>
+            </div>
         </div>
     </div>
 
     <!-- 90-minute pace boundary -->
     <div id="pace-overlay" class="pace-layer hidden" data-no-esc>
         <div class="pace-card space-y-4">
-            <div class="label-mono">Pace boundary · 90 minutes of continuous focus</div>
+            <div class="label-mono"><span data-l="paceBreak">Pace boundary</span> · 90 minutes in a row</div>
             <h2 class="text-xl font-semibold">Step away from the desk for three minutes.</h2>
             <div class="pace-time" id="pace-countdown">03:00</div>
             <div class="text-sm space-y-1" style="color: rgba(236,230,220,.7)">
@@ -608,7 +428,7 @@
                 <p>Look at something 20 feet away.</p>
                 <p>Unclench your jaw, roll your shoulders.</p>
             </div>
-            <button id="pace-dismiss" class="studio-btn w-full justify-center" disabled onclick="dismissCompulsoryBreak()">Resetting…</button>
+            <button id="pace-dismiss" class="studio-btn w-full justify-center" disabled onclick="dismissCompulsoryBreak()">Resting…</button>
         </div>
     </div>
 
@@ -620,24 +440,24 @@
     <div id="slicer-modal" class="modal-layer hidden" data-sync-guard>
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">✂ Slice It</div><h3 class="modal-title">Break this cut into 2–4 Ready Cuts</h3></div>
+                <div><div class="label-mono">✂ <span data-l="sliceIt">Slice It</span></div><h3 class="modal-title">Split this into 2 to 4 smaller tasks</h3></div>
                 <button class="btn-icon" data-cancel onclick="closeTaskSlicerModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
-                <div class="recessed p-3"><div class="label-mono">Cutting</div><p id="slicer-target" class="text-sm font-semibold text-ink mt-0.5"></p></div>
+                <div class="recessed p-3"><div class="label-mono">Splitting</div><p id="slicer-target" class="text-sm font-semibold text-ink mt-0.5"></p></div>
                 <div class="space-y-2">
-                    <input id="slice-input-1" class="field" data-autofocus placeholder="Cut 1 · e.g. Measure and mark the ledger line" maxlength="200">
-                    <input id="slice-input-2" class="field" placeholder="Cut 2 · e.g. Pre-drill lag bolt holes" maxlength="200">
-                    <input id="slice-input-3" class="field" placeholder="Cut 3 · optional" maxlength="200">
-                    <input id="slice-input-4" class="field" placeholder="Cut 4 · optional" maxlength="200">
+                    <input id="slice-input-1" class="field" data-autofocus placeholder="Task 1 · e.g. Measure and mark the ledger line" maxlength="200">
+                    <input id="slice-input-2" class="field" placeholder="Task 2 · e.g. Pre-drill lag bolt holes" maxlength="200">
+                    <input id="slice-input-3" class="field" placeholder="Task 3 · optional" maxlength="200">
+                    <input id="slice-input-4" class="field" placeholder="Task 4 · optional" maxlength="200">
                 </div>
                 <p id="slicer-error" class="text-xs text-alert hidden"></p>
             </div>
             <div class="modal-foot">
-                <button class="btn btn-sm" onclick="convertSlicerTargetToSpike()"><i data-lucide="search" class="w-3.5 h-3.5"></i> Make it a 20m Spike</button>
+                <button class="btn btn-sm" onclick="convertSlicerTargetToSpike()"><i data-lucide="search" class="w-3.5 h-3.5"></i> Make it a <span data-l="spike">20m Spike</span></button>
                 <div class="flex gap-2">
                     <button class="btn btn-ghost btn-sm" onclick="closeTaskSlicerModal()">Cancel</button>
-                    <button class="btn btn-ink btn-sm" onclick="confirmTaskSlice()">Create cuts</button>
+                    <button class="btn btn-ink btn-sm" onclick="confirmTaskSlice()">Create tasks</button>
                 </div>
             </div>
         </div>
@@ -647,22 +467,22 @@
     <div id="anchor-modal" class="modal-layer hidden" data-sync-guard>
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">Paused · <span id="anchor-paused-time" class="mono">0m</span> tallied</div><h3 class="modal-title">Leave an anchor for future you?</h3></div>
+                <div><div class="label-mono">Paused · <span id="anchor-paused-time" class="mono">0m</span> logged</div><h3 class="modal-title">Where did you leave off?</h3></div>
                 <button class="btn-icon" data-cancel onclick="skipAnchor()" aria-label="Skip"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
                 <div>
-                    <label class="label-mono field-label" for="anchor-stopped">Stopped at</label>
+                    <label class="label-mono field-label" for="anchor-stopped">I stopped at</label>
                     <input id="anchor-stopped" class="field" data-autofocus placeholder="e.g. Ledger marked, holes not drilled" maxlength="200">
                 </div>
                 <div>
-                    <label class="label-mono field-label" for="anchor-next">Next 60-second spark</label>
+                    <label class="label-mono field-label" for="anchor-next">First thing to do next time</label>
                     <input id="anchor-next" class="field" placeholder="e.g. Chuck the 3/8 bit in the drill" maxlength="200">
                 </div>
             </div>
             <div class="modal-foot">
                 <button class="btn btn-ghost btn-sm" onclick="skipAnchor()">Skip</button>
-                <button class="btn btn-ink btn-sm" onclick="confirmAnchor()">Leave anchor</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmAnchor()">Save note</button>
             </div>
         </div>
     </div>
@@ -671,19 +491,18 @@
     <div id="swap-modal" class="modal-layer hidden" data-sync-guard>
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">Context switch</div><h3 class="modal-title" id="swap-title">Swap sheets</h3></div>
+                <div><div class="label-mono">Switch projects</div><h3 class="modal-title" id="swap-title"></h3></div>
                 <button class="btn-icon" data-cancel onclick="cancelSwap()" aria-label="Cancel"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
-                <p class="text-sm text-ink2" id="swap-body"></p>
                 <div>
-                    <label class="label-mono field-label" for="swap-breadcrumb">One-line breadcrumb for the outgoing sheet</label>
-                    <input id="swap-breadcrumb" class="field" data-autofocus placeholder="Where you stopped (optional)" maxlength="200">
+                    <label class="label-mono field-label" for="swap-breadcrumb">Where did you leave off? (optional)</label>
+                    <input id="swap-breadcrumb" class="field" data-autofocus placeholder="A note for when you come back" maxlength="200">
                 </div>
             </div>
             <div class="modal-foot">
                 <button class="btn btn-ghost btn-sm" onclick="cancelSwap()">Cancel</button>
-                <button class="btn btn-ink btn-sm" onclick="confirmSwap()">File it &amp; swap</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmSwap()">Park it and switch</button>
             </div>
         </div>
     </div>
@@ -692,20 +511,20 @@
     <div id="settings-modal" class="modal-layer hidden" data-sync-guard>
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">Sheet settings</div><h3 class="modal-title">Title block</h3></div>
+                <div><h3 class="modal-title">Project settings</h3></div>
                 <button class="btn-icon" data-cancel onclick="closeProjectSettingsModal(false)" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
-                <div><label class="label-mono field-label" for="settings-title">Sheet title</label><input id="settings-title" class="field" data-autofocus maxlength="100"></div>
-                <div><label class="label-mono field-label" for="settings-goal">North Star</label><input id="settings-goal" class="field" placeholder="What is the finish line?" maxlength="200"></div>
+                <div><label class="label-mono field-label" for="settings-title">Project name</label><input id="settings-title" class="field" data-autofocus maxlength="100"></div>
+                <div><label class="label-mono field-label" for="settings-goal" data-l="goal">North Star</label><input id="settings-goal" class="field" placeholder="What is the finish line?" maxlength="200"></div>
                 <div class="grid grid-cols-2 gap-3">
                     <div><label class="label-mono field-label" for="settings-deadline">Target date</label><input id="settings-deadline" type="date" class="field mono"></div>
-                    <div><span class="label-mono field-label">Tallied</span><div id="settings-time" class="recessed px-3 py-2 mono text-sm">00:00:00</div></div>
+                    <div><span class="label-mono field-label">Time spent</span><div id="settings-time" class="recessed px-3 py-2 mono text-sm">00:00:00</div></div>
                 </div>
                 <div><label class="label-mono field-label" for="settings-notes">Context, links &amp; notes</label><textarea id="settings-notes" rows="5" class="field mono text-xs" placeholder="Resources, repo links, constraints…"></textarea></div>
             </div>
             <div class="modal-foot">
-                <button class="btn btn-sm" onclick="completeSheetFromSettings()"><i data-lucide="stamp" class="w-3.5 h-3.5"></i> File as As-Built</button>
+                <button class="btn btn-sm" onclick="finishProjectFromSettings()"><i data-lucide="check-check" class="w-3.5 h-3.5"></i> Mark finished</button>
                 <div class="flex gap-2">
                     <button class="btn btn-ghost btn-sm" onclick="closeProjectSettingsModal(false)">Cancel</button>
                     <button class="btn btn-ink btn-sm" onclick="closeProjectSettingsModal(true)">Save</button>
@@ -718,13 +537,13 @@
     <div id="scratch-modal" class="modal-layer hidden">
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">Scratch Sheet · Alt+S</div><h3 class="modal-title">Park a stray thought, keep the cut</h3></div>
+                <div><div class="label-mono">Scratch Sheet · Alt+S</div><h3 class="modal-title">Jot it down, stay on your task</h3></div>
                 <button class="btn-icon" data-cancel onclick="UI.closeModal('scratch-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
                 <div class="flex gap-2">
                     <input id="scratch-input" class="field" data-autofocus placeholder="Type it, press Enter, get back to work" maxlength="300">
-                    <button class="btn btn-ink" onclick="submitScratchpadItem()">Park</button>
+                    <button class="btn btn-ink" onclick="submitScratchpadItem()">Save</button>
                 </div>
                 <div id="scratch-list"></div>
             </div>
@@ -735,19 +554,19 @@
     <div id="blueprint-modal" class="modal-layer hidden" data-sync-guard>
         <div class="modal-sheet modal-wide">
             <div class="modal-head">
-                <div><div class="label-mono">Import Blueprint</div><h3 class="modal-title">Bring a planned roadmap onto the board</h3></div>
+                <div><div class="label-mono" data-l="importPlan">Import Blueprint</div><h3 class="modal-title">Turn a plan from an AI chat into a project</h3></div>
                 <button class="btn-icon" data-cancel onclick="BlueprintEngine.closeModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-3">
                 <ol class="text-xs text-ink2 space-y-1 list-decimal pl-4">
-                    <li>Copy the Stage 1 prompt into your AI chat and answer its questions.</li>
-                    <li>Copy the Stage 2 prompt to get a Markdown blueprint back.</li>
-                    <li>Paste the result below and import.</li>
+                    <li>Copy the Stage 1 questions into your AI chat and answer them.</li>
+                    <li>Copy the Stage 2 request to get the plan back in the right format.</li>
+                    <li>Paste the result below and press Import.</li>
                 </ol>
                 <div class="flex flex-wrap gap-2">
                     <button id="btn-copy-architect" class="btn btn-sm" onclick="BlueprintEngine.copyArchitectPrompt()"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> Copy Stage 1 · Interview</button>
                     <button id="btn-copy-formatter" class="btn btn-sm" onclick="BlueprintEngine.copyFormatterPrompt()"><i data-lucide="list-tree" class="w-3.5 h-3.5"></i> Copy Stage 2 · Formatter</button>
-                    <button id="btn-export-blueprint" class="btn btn-sm btn-ghost" onclick="BlueprintEngine.exportCurrentWorkspaceToMarkdown()"><i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i> Copy workspace as Markdown</button>
+                    <button id="btn-export-blueprint" class="btn btn-sm btn-ghost" onclick="BlueprintEngine.exportCurrentWorkspaceToMarkdown()"><i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i> Copy my projects as text</button>
                 </div>
                 <div class="flex items-center gap-2">
                     <label class="label-mono shrink-0" for="blueprint-target">Place into</label>
@@ -757,7 +576,7 @@
                 <p id="blueprint-error" class="text-xs text-alert hidden"></p>
             </div>
             <div class="modal-foot">
-                <span class="text-[11px] text-muted">Markdown or JSON. New root sheets respect the 1 + 1 slots.</span>
+                <span class="text-[11px] text-muted">Extra projects wait in Parked.</span>
                 <div class="flex gap-2">
                     <button class="btn btn-ghost btn-sm" onclick="BlueprintEngine.closeModal()">Cancel</button>
                     <button class="btn btn-ink btn-sm" onclick="BlueprintEngine.executeImport()">Import</button>
@@ -771,27 +590,27 @@
         <div class="modal-sheet modal-wide">
             <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
             <div class="modal-head">
-                <div><div class="label-mono">As-Built Sheet</div><h3 class="modal-title" id="asbuilt-title">—</h3><p class="mono text-xs text-muted mt-1" id="asbuilt-dates"></p></div>
+                <div><div class="label-mono" data-l="projectSummary">As-Built Project</div><h3 class="modal-title" id="asbuilt-title">—</h3><p class="mono text-xs text-muted mt-1" id="asbuilt-dates"></p></div>
                 <button class="btn-icon" data-cancel onclick="closeProjectRetrospectiveModal()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body space-y-4">
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div class="recessed p-3"><div class="label-mono">Time tallied</div><div id="asbuilt-time" class="mono text-lg mt-1">0m</div></div>
-                    <div class="recessed p-3"><div class="label-mono">Boxed time</div><div id="asbuilt-box" class="mono text-lg mt-1">Open</div></div>
-                    <div class="recessed p-3"><div class="label-mono">Calibration</div><div id="asbuilt-cal" class="mono text-lg mt-1">—</div></div>
-                    <div class="recessed p-3"><div class="label-mono">Cuts</div><div id="asbuilt-cuts" class="mono text-lg mt-1">0/0</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Time spent</div><div id="asbuilt-time" class="mono text-lg mt-1">0m</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Time planned</div><div id="asbuilt-box" class="mono text-lg mt-1">Open</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Used vs. planned</div><div id="asbuilt-cal" class="mono text-lg mt-1">—</div></div>
+                    <div class="recessed p-3"><div class="label-mono">Tasks done</div><div id="asbuilt-cuts" class="mono text-lg mt-1">0/0</div></div>
                 </div>
                 <div>
-                    <div class="label-mono mb-2">Cut schedule</div>
+                    <div class="label-mono mb-2">Tasks and time</div>
                     <div id="asbuilt-breakdown" class="recessed max-h-64 overflow-y-auto"></div>
                 </div>
                 <div>
-                    <label class="label-mono field-label" for="asbuilt-notes">Debrief · what worked, what to keep</label>
-                    <textarea id="asbuilt-notes" rows="4" class="field" placeholder="Lessons for the next sheet…"></textarea>
+                    <label class="label-mono field-label" for="asbuilt-notes">What worked, what to keep</label>
+                    <textarea id="asbuilt-notes" rows="4" class="field" placeholder="Lessons for the next project…"></textarea>
                 </div>
             </div>
             <div class="modal-foot">
-                <button class="btn btn-sm" id="asbuilt-reopen" onclick="reopenPostDocProject()">Reopen into Flat File</button>
+                <button class="btn btn-sm" id="asbuilt-reopen" onclick="reopenPostDocProject()">Reopen</button>
                 <div class="flex gap-2">
                     <button class="btn btn-ghost btn-sm" onclick="window.print()"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>
                     <button class="btn btn-ink btn-sm" onclick="closeProjectRetrospectiveModal()">Save &amp; close</button>
@@ -800,44 +619,102 @@
         </div>
     </div>
 
-    <!-- 30-day cycle checkpoint -->
+    <!-- 30-day check-in -->
     <div id="cycle-modal" class="modal-layer hidden">
         <div class="modal-sheet">
             <div class="modal-head">
-                <div><div class="label-mono">30-day cycle checkpoint</div><h3 class="modal-title" id="cycle-modal-status">Day 1 of 30</h3></div>
+                <div><div class="label-mono">30-day check-in</div><h3 class="modal-title" id="cycle-modal-status">Day 1 of 30</h3></div>
                 <button class="btn-icon" data-cancel onclick="UI.closeModal('cycle-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body text-sm text-ink2 space-y-2">
-                <p>A cycle is a gentle novelty reset: look at your two active sheets, decide if they still deserve the bench, and swap from the Flat File if not.</p>
+                <p>Look at your two active projects. If one no longer deserves your time, park it and bring back another.</p>
             </div>
             <div class="modal-foot">
                 <button class="btn btn-ghost btn-sm" onclick="UI.closeModal('cycle-modal')">Keep going</button>
-                <button class="btn btn-ink btn-sm" onclick="confirmSprintReset()">Start a fresh 30-day cycle</button>
+                <button class="btn btn-ink btn-sm" onclick="confirmSprintReset()">Start a new 30 days</button>
             </div>
         </div>
     </div>
 
-    <!-- Workbench Guide -->
+    <!-- Longer guide, linked from the welcome tour -->
     <div id="guide-modal" class="modal-layer hidden">
         <div class="modal-sheet modal-wide">
             <div class="modal-head">
-                <div><div class="label-mono">Workbench Guide</div><h3 class="modal-title">How Sectioncut Tally works</h3></div>
+                <div><h3 class="modal-title">Shortcuts and more detail</h3></div>
                 <button class="btn-icon" data-cancel onclick="UI.closeModal('guide-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="modal-body text-sm text-ink2 space-y-4 leading-relaxed">
-                <section><h4 class="label-mono mb-1">01 · Two modes, one wall</h4><p><b class="text-ink">Architect</b> is for planning: lay out phases and tracks on the Sectioncut Board, slice Boulders, and pin up to three cuts to the Front Rail. <b class="text-ink">Operator</b> is for doing: the backlog disappears and you work one cut on the Drafting Dial. Switching to Architect pauses the clock.</p></section>
-                <section><h4 class="label-mono mb-1">02 · Ready Cut, Spike, Boulder</h4><p><b class="text-ink">⚡ Ready Cut</b>: small, clear, start now. <b class="text-ink">🔍 20m Spike</b>: unsure how to begin, so box 20 minutes whose only goal is clarity. <b class="text-ink">🐘 Boulder</b>: too big to start; the dial opens Slice It instead of the clock.</p></section>
-                <section><h4 class="label-mono mb-1">03 · Anchors</h4><p>Pausing offers an anchor: where you stopped and a 60-second spark to restart. The Sheet GPS shows it next time, or a summary of your last session if you skipped it.</p></section>
-                <section><h4 class="label-mono mb-1">04 · 1 + 1 sheets</h4><p>One Headliner Sheet for deep work and one optional Co-Pilot Sheet. Everything else rests in the Flat File. Finished sheets become As-Built records.</p></section>
-                <section><h4 class="label-mono mb-1">05 · Keys</h4>
-                    <div class="grid grid-cols-2 gap-x-6 gap-y-1 mono text-xs">
-                        <span>Space</span><span>Start / pause the dial</span>
-                        <span>Alt+S</span><span>Scratch Sheet</span>
-                        <span>Alt+1 / Alt+2</span><span>Operator / Architect</span>
-                        <span>Esc</span><span>Close a modal or leave Night Studio</span>
+                <section><h4 class="label-mono mb-1">Task sizes</h4><p><b class="text-ink" data-l="ready"></b>: small and clear, start now. <b class="text-ink" data-l="spike"></b>: you're not sure how to begin, so explore for 20 minutes. <b class="text-ink" data-l="boulder"></b>: too big to start, so the app asks you to split it first.</p></section>
+                <section><h4 class="label-mono mb-1">Next up</h4><p>Press ★ on a task in Plan to line it up. When you press Done, the next one loads by itself.</p></section>
+                <section><h4 class="label-mono mb-1">Two active projects</h4><p>You can have two projects active. The rest wait in Parked, with everything you wrote in them.</p></section>
+                <section><h4 class="label-mono mb-1">Breaks</h4><p>After 90 minutes in a row the stopwatch pauses for a 3-minute break.</p></section>
+                <section><h4 class="label-mono mb-1">Keys</h4>
+                    <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+                        <span class="mono">Space</span><span>Start or pause</span>
+                        <span class="mono">Alt+S</span><span>Scratch Sheet</span>
+                        <span class="mono">Alt+1 / Alt+2</span><span><span data-l="operator"></span> / <span data-l="architect"></span></span>
+                        <span class="mono">Esc</span><span>Close what's open</span>
                     </div>
                 </section>
-                <section><h4 class="label-mono mb-1">06 · Your data</h4><p>Everything saves on this device instantly. Sign in from the Local &amp; Cloud drawer to sync your private copy across laptop, phone and desktop. Export a JSON backup any time.</p></section>
+                <section><h4 class="label-mono mb-1">Your data</h4><p>Everything saves on this device as you go. Sign in under Local &amp; Cloud (top right) to use the same projects on your other devices.</p></section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Welcome tour: opens on the first visit and from the ? button -->
+    <div id="welcome-modal" class="modal-layer hidden" data-no-scrim-close>
+        <div class="modal-sheet welcome">
+            <button class="btn-icon welcome-close" data-cancel onclick="closeWelcome()" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            <div class="welcome-body">
+                <div data-welcome>
+                    <svg class="welcome-art" viewBox="0 0 220 120" aria-hidden="true"><g class="art-faint"><rect x="22" y="26" width="70" height="16"/><rect x="22" y="50" width="70" height="16"/><rect x="22" y="74" width="70" height="16"/></g><path d="M102 58h22m-6-5 6 5-6 5"/><rect class="art-main" x="134" y="42" width="68" height="32"/><path class="art-accent" d="m158 58 7 7 13-14"/></svg>
+                    <h2 class="welcome-title">One task at a time</h2>
+                    <p>Sectioncut Tally helps you start, stay on one thing, and see what you got done. You don't need a full plan to begin.</p>
+                </div>
+                <div data-welcome class="hidden">
+                    <svg class="welcome-art" viewBox="0 0 220 120" aria-hidden="true"><circle class="art-main" cx="110" cy="58" r="44"/><path class="art-accent" d="M110 14a44 44 0 0 1 38 66"/><path d="M110 58V34M110 58l14 9"/></svg>
+                    <h2 class="welcome-title">Press Start, then Done</h2>
+                    <p><b class="text-ink" data-l="operator"></b> shows your task and a stopwatch. Press Start to begin and Done when you finish. The next task is ready for you. Anything else is under Details.</p>
+                </div>
+                <div data-welcome class="hidden">
+                    <svg class="welcome-art" viewBox="0 0 220 120" aria-hidden="true"><rect class="art-main" x="20" y="22" width="180" height="76"/><g class="art-faint"><path d="M80 22v76M140 22v76"/></g><path class="art-accent" d="M30 40h38M30 54h30"/><path d="M90 40h38M90 54h24M90 68h34M150 40h36M150 54h22"/></svg>
+                    <h2 class="welcome-title">Plan when you want to</h2>
+                    <p><b class="text-ink" data-l="architect"></b> is where projects, dates and progress live. Visit when you want to plan, then come back and do one thing.</p>
+                    <p><button class="link-btn" onclick="closeWelcome(); UI.openModal('guide-modal')">Shortcuts and more detail</button></p>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button id="welcome-back" class="btn btn-ghost" onclick="showWelcomeStep(welcomeStep - 1)">Back</button>
+                <span class="welcome-dots" aria-hidden="true"><i data-welcome-dot></i><i data-welcome-dot></i><i data-welcome-dot></i></span>
+                <span class="flex gap-2">
+                    <button id="welcome-example" class="btn btn-ghost hidden" onclick="loadExampleProject()">Try an example</button>
+                    <button id="welcome-next" class="btn btn-ink" onclick="nextWelcomeStep()">Next</button>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start here: a project and its first task -->
+    <div id="start-modal" class="modal-layer hidden" data-sync-guard>
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <h3 class="modal-title" id="start-title">Start a project</h3>
+                <button class="btn-icon" data-cancel onclick="UI.closeModal('start-modal')" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="modal-body space-y-4">
+                <div id="start-project-row">
+                    <label class="start-label" for="start-project">What are you working on?</label>
+                    <input id="start-project" class="field" placeholder="e.g. Backyard deck" maxlength="100">
+                </div>
+                <div>
+                    <label class="start-label" for="start-task">What's one small thing you can do?</label>
+                    <input id="start-task" class="field" placeholder="e.g. Measure the yard" maxlength="200">
+                </div>
+                <p id="start-error" class="text-xs text-alert hidden" role="alert"></p>
+            </div>
+            <div class="modal-foot justify-end">
+                <button class="btn btn-ghost" onclick="UI.closeModal('start-modal')">Cancel</button>
+                <button class="btn btn-cut" onclick="submitStart()">Ready</button>
             </div>
         </div>
     </div>
@@ -857,7 +734,7 @@
     <!-- Generic choice (sync conflicts) -->
     <div id="choice-modal" class="modal-layer hidden" style="z-index: 96" data-no-scrim-close>
         <div class="modal-sheet" style="max-width: 460px">
-            <div class="modal-head"><div><div class="label-mono">Personal sync</div><h3 class="modal-title" id="choice-title">Choose</h3></div></div>
+            <div class="modal-head"><div><div class="label-mono" id="choice-label"></div><h3 class="modal-title" id="choice-title">Choose</h3></div></div>
             <div class="modal-body space-y-3">
                 <p class="text-sm text-ink2" id="choice-body"></p>
                 <div id="choice-options"></div>
@@ -867,9 +744,10 @@
     </div>
 
     <!-- Tally stamp & toasts -->
-    <div id="tally-stamp" class="tally-stamp" aria-live="polite"><span class="stamp-main">TALLIED</span><span class="stamp-sub"></span></div>
+    <div id="tally-stamp" class="tally-stamp" aria-live="polite"><span class="stamp-main">DONE</span><span class="stamp-sub"></span></div>
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
+    <script src="js/labels.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/storage.js"></script>
     <script src="js/audio.js"></script>
@@ -877,6 +755,7 @@
     <script src="js/calendar.js"></script>
     <script src="js/blueprint.js"></script>
     <script src="js/treescope.js"></script>
+    <script src="js/plan.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

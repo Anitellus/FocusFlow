@@ -1,6 +1,6 @@
 # Sectioncut Tally
 
-A calm, drafting-room workbench for doing one piece of work at a time. Sectioncut Tally is built around ADHD-friendly execution: plan in one mode, work in another, and keep exactly one cut on the dial.
+A calm workbench for doing one task at a time. Pick a task, press Start, press Done, and the next one is ready.
 
 It is a personal, single-user web app. Everything saves on the device instantly; sign in with Google to keep your laptop, phone and desktop on the same private workspace.
 
@@ -10,32 +10,25 @@ It is a personal, single-user web app. Everything saves on the device instantly;
 
 ## How it works
 
-**Two modes, one wall**
+* **Operator** is where you work: one task, one stopwatch, Start and Done. Next up, small steps, notes and project progress are in a closed **Details** drawer. "Where I left off" appears only when you left yourself a note.
+* **Architect** is where you plan, in three tabs:
+  * **Plan** shows one project and one phase at a time, with a Calendar beside it. The **More** menu holds the whole project tree, project settings, parking and finishing a project, and importing a plan.
+  * **Parked & Finished** holds projects you set aside or completed.
+  * **Progress** shows your weekly rhythm, time and finished tasks. History and results are under More detail.
 
-* **Operator · Execute.** The Sheet GPS card shows where you are: the Headliner Sheet, its phase rail, an anchor from your last session, and a Front Rail of up to 3 pinned cuts. Below it, the Drafting Dial runs one cut at a time, with Tiny Starter Steps and an optional spec drawer.
-* **Architect · Plan & Slice.** Four tabs: **Sectioncut Board** (phases, tracks and cuts with inline planning), **Flat File Vault** (1 Headliner + 1 Co-Pilot, everything else filed), **Horizons** (calm schedule with recalibration), and **Tally Ledger** (five gauges plus a per-sheet Output Log). Switching into Architect pauses the clock and logs the session.
+A three-screen welcome opens on the first visit, and again from the **?** button.
 
-**Vocabulary**
+**Good to know**
 
-| Term | Meaning |
-| --- | --- |
-| Headliner Sheet / Co-Pilot Sheet | The two active projects. Everything else lives in the Flat File. |
-| Cut | A task. ⚡ Ready Cut · 🔍 20m Spike · 🐘 Boulder |
-| Optional Box | An optional time box. Open flow is the default. |
-| Scratch Sheet | Park stray thoughts without leaving the cut (`Alt+S`). |
-| Flat File | Safe drawer for parked sheets. |
-| As-Built Archive | Finished sheets with a printable As-Built debrief. |
-| Recalibrate | Move a past-due date forward from today. |
-| Night Studio | Full-screen ambient focus room with procedural rain or brown noise. |
+* Two projects can be active at once. Others wait in Parked.
+* A task marked 🐘 is too big to start, so the app asks you to split it first. A 🔍 task gets a 20-minute limit.
+* The stopwatch keeps running while you use another tab. After 90 minutes in a row it pauses for a 3-minute break. If the device was asleep, only the time up to that break is counted.
+* If the page is closed while the stopwatch runs, up to 15 minutes after closing are counted.
+* After a session of a minute or more, Pause offers to save where you left off.
 
-**Guardrails**
+**Keys:** `Space` start/pause · `Alt+S` Scratch Sheet · `Alt+1` Operator · `Alt+2` Architect · `Esc` close.
 
-* Clicking the dial on a 🐘 Boulder opens **Slice It** instead of starting the clock. A 🔍 Spike auto-boxes 20 minutes.
-* Pausing stops the clock immediately, then offers an optional anchor: *Stopped at* and *Next 60-second spark*.
-* After 90 minutes of continuous focus a 3-minute pace boundary appears. A pause of 10+ minutes resets the counter.
-* If the tab stays hidden for 15 minutes the clock pauses at the 15-minute mark.
-
-**Keys:** `Space` start/pause · `Alt+S` Scratch Sheet · `Alt+1` Operator · `Alt+2` Architect · `Esc` close / leave Night Studio.
+**Renaming things:** most names shown in the app are in `js/labels.js`.
 
 ---
 
@@ -44,16 +37,18 @@ It is a personal, single-user web app. Everything saves on the device instantly;
 A static, client-side app (GitHub Pages friendly).
 
 ```text
-index.html          Title block, Operator view, Architect shell, Night Studio, modals
-css/style.css       Semantic tokens + Day Vellum, Cyanotype Blueprint, Night Studio themes
-js/ui.js            Toasts, confirm/choice dialogs, popovers, Tally Stamp
-js/storage.js       State schema, FocusFlow migration, JSON backup, Firebase sync
-js/audio.js         Cue profiles and procedural Night Studio soundscapes
-js/ledger.js        Tally Ledger gauges and Output Log
-js/calendar.js      Horizons
-js/blueprint.js     Markdown/JSON blueprint import, LLM prompts, Markdown export
-js/treescope.js     Sectioncut Board
-js/app.js           Operator engine, timer, Vault, Night Studio, routing
+index.html          Header, Operator, Architect, Night Studio, dialogs
+css/style.css       Colour tokens and the three themes
+js/labels.js        Names shown in the app, in one place
+js/ui.js            Notices, confirm/choice dialogs, popovers, the Done stamp
+js/storage.js       Saved data, FocusFlow migration, backups, Firebase sync
+js/audio.js         Start, pause and done sounds
+js/ledger.js        Progress
+js/calendar.js      Calendar
+js/blueprint.js     Import a plan from an AI chat, export as Markdown
+js/treescope.js     Whole project tree
+js/plan.js          Plan: one phase at a time, and the More menu
+js/app.js           Operator, stopwatch, welcome, projects, screen routing
 ```
 
 External scripts: Tailwind CDN (layout utilities only; every colour maps to a CSS token), Lucide icons, IBM Plex fonts, and the Firebase compat SDK. If Firebase cannot load, the app keeps working locally.
@@ -67,11 +62,11 @@ External scripts: Tailwind CDN (layout utilities only; every colour maps to a CS
 * **Sync rules:** each push carries a revision number. A newer copy from another device is applied automatically, but never while you are typing or in an open form (it waits until you finish). A running timer on this device is never overwritten. If this device and the cloud both changed since the last sync, you choose which copy to keep and the other is saved on the device as `sectioncut_tally_v1_before_sync`.
 * **Live session:** while a clock runs, other devices show “In flow on your phone since 14:02”.
 * **Backups:** *Local & Cloud → Export JSON* downloads `sectioncut-tally-backup-YYYY-MM-DD.json`. *Import JSON* accepts both Sectioncut Tally and FocusFlow (v11) backups and runs them through the same migration.
-* Firestore documents are limited to 1 MB. Output Log photos are compressed to 400×400 JPEG; the Local & Cloud drawer shows your footprint.
+* Firestore documents are limited to 1 MB. Progress photos are compressed to 400×400 JPEG; the Local & Cloud drawer shows your footprint.
 
 ### Migration from FocusFlow
 
-On first load, if `sectioncut_tally_v1` does not exist but `focus_flow_master_v11` does, the legacy data is copied, normalised and saved under the new key. **The legacy key is never modified or deleted.** Themes map `light → vellum`, `dark → blueprint`, `earth`/`fire → night`; mascot and colour-picker fields are dropped; every cut gets a valid readiness and pin state; the 1 + 1 slot rule and the 3-cut Front Rail cap are enforced (overflow sheets are filed, never deleted).
+On first load, if `sectioncut_tally_v1` does not exist but `focus_flow_master_v11` does, the legacy data is copied, normalised and saved under the new key. **The legacy key is never modified or deleted.** Themes map `light → vellum`, `dark → blueprint`, `earth`/`fire → night`; mascot and colour-picker fields are dropped; every task gets a valid readiness and pin state; the limits of 2 active projects and 3 starred tasks are enforced (extra projects are parked, never deleted).
 
 When you sign in for the first time after the update and the new cloud document does not exist yet, the app reads the old `focus_flow/user_workspace` document once. If it holds data, you choose which copy becomes your workspace. The old document is never written to.
 
@@ -117,7 +112,7 @@ If the rules are not updated, the Local & Cloud drawer shows **Cloud rules need 
 
 ## Blueprint import
 
-1. *Architect → Import Blueprint → Copy Stage 1* and paste it into your AI chat. Answer its questions.
+1. *Architect → Plan → More → Import Blueprint → Copy Stage 1* and paste it into your AI chat. Answer its questions.
 2. *Copy Stage 2* to get a Markdown blueprint back:
 
 ```markdown
@@ -133,4 +128,4 @@ Goal: A level deck ready for the first summer dinner
 - 🐘 Frame the whole deck
 ```
 
-3. Paste it and choose **New root sheet(s)** or nest it inside the active sheet. New root sheets fill an empty bench slot or go to the Flat File.
+3. Paste it and choose **A new project** or place it inside the current one. New projects become active if there is room, or wait in Parked.

@@ -1,7 +1,6 @@
 // ============================================================================
 // Sectioncut Tally | Drafting-Room Audio (js/audio.js)
 // Cue profiles: Pencil click, Woodblock, Studio chime.
-// Night Studio soundscapes are generated procedurally with Web Audio: no files.
 // ============================================================================
 
 let audioCtx = null;
@@ -22,48 +21,20 @@ function getAudioContext() {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 }, { passive: true }));
 
-let noiseBufferCache = {};
-function getNoiseBuffer(ctx, kind) {
-    if (noiseBufferCache[kind] && noiseBufferCache[kind].sampleRate === ctx.sampleRate) return noiseBufferCache[kind];
-    const seconds = kind === 'white-short' ? 0.5 : 6;
-    const len = Math.floor(ctx.sampleRate * seconds);
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    if (kind === 'brown') {
-        let last = 0;
-        for (let i = 0; i < len; i++) {
-            const white = Math.random() * 2 - 1;
-            last = (last + 0.02 * white) / 1.02;
-            data[i] = last * 3.5;
-        }
-    } else if (kind === 'pink') {
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-        for (let i = 0; i < len; i++) {
-            const white = Math.random() * 2 - 1;
-            b0 = 0.99886 * b0 + white * 0.0555179; b1 = 0.99332 * b1 + white * 0.0750759;
-            b2 = 0.96900 * b2 + white * 0.1538520; b3 = 0.86650 * b3 + white * 0.3104856;
-            b4 = 0.55000 * b4 + white * 0.5329522; b5 = -0.7616 * b5 - white * 0.0168980;
-            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
-            b6 = white * 0.115926;
-        }
-    } else {
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    }
-    // Smooth the loop seam so the bed never clicks.
-    const fade = Math.min(2048, Math.floor(len / 10));
-    for (let i = 0; i < fade; i++) {
-        const k = i / fade;
-        data[i] *= k;
-        data[len - 1 - i] *= k;
-    }
-    noiseBufferCache[kind] = buffer;
-    return buffer;
+let noiseBuffer = null;
+function getNoiseBuffer(ctx) {
+    if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+    const len = Math.floor(ctx.sampleRate * 0.5);
+    noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return noiseBuffer;
 }
 
 // --- Cue synthesis -----------------------------------------------------------
 function noiseBurst(ctx, when, { dur = 0.03, freq = 3000, q = 1, type = 'bandpass', gain = 0.3, dest }) {
     const src = ctx.createBufferSource();
-    src.buffer = getNoiseBuffer(ctx, 'white-short');
+    src.buffer = getNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = type; filter.frequency.value = freq; filter.Q.value = q;
     const g = ctx.createGain();
@@ -213,122 +184,4 @@ function scheduleNextAudioJitter() {
 function stopAudioJitter() {
     if (jitterAudioTimer) clearTimeout(jitterAudioTimer);
     jitterAudioTimer = null;
-}
-
-// --- Night Studio procedural soundscapes ---------------------------------------
-const Ambient = {
-    current: 'off',
-    nodes: [],
-    master: null,
-    dropTimer: null,
-
-    targetGain() {
-        return Math.pow(Math.max(0, Math.min(100, appState.ambientVolume ?? 40)) / 100, 1.6) * 0.9;
-    },
-
-    start(kind) {
-        if (kind === 'off') { this.stop(); return; }
-        const ctx = getAudioContext();
-        if (!ctx) return;
-        if (this.current === kind && this.master) return;
-        this.stop(true);
-        this.current = kind;
-        const master = ctx.createGain();
-        master.gain.setValueAtTime(0.0001, ctx.currentTime);
-        master.gain.linearRampToValueAtTime(this.targetGain(), ctx.currentTime + 1.6);
-        master.connect(ctx.destination);
-        this.master = master;
-
-        if (kind === 'brown') {
-            // Warm drafting-room hum: brown noise with the top rolled off.
-            const src = ctx.createBufferSource();
-            src.buffer = getNoiseBuffer(ctx, 'brown'); src.loop = true;
-            const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
-            const g = ctx.createGain(); g.gain.value = 0.9;
-            src.connect(lp); lp.connect(g); g.connect(master);
-            src.start();
-            this.nodes.push(src, lp, g);
-        } else if (kind === 'rain') {
-            // Soft rain on glass: a filtered pink-noise bed with slow gusts...
-            const bed = ctx.createBufferSource();
-            bed.buffer = getNoiseBuffer(ctx, 'pink'); bed.loop = true;
-            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
-            const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
-            const bedGain = ctx.createGain(); bedGain.gain.value = 0.55;
-            const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
-            const lfoDepth = ctx.createGain(); lfoDepth.gain.value = 0.18;
-            lfo.connect(lfoDepth); lfoDepth.connect(bedGain.gain);
-            bed.connect(hp); hp.connect(lp); lp.connect(bedGain); bedGain.connect(master);
-            // ...plus a low rumble from distant rain.
-            const rumble = ctx.createBufferSource();
-            rumble.buffer = getNoiseBuffer(ctx, 'brown'); rumble.loop = true;
-            const rlp = ctx.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 260;
-            const rg = ctx.createGain(); rg.gain.value = 0.35;
-            rumble.connect(rlp); rlp.connect(rg); rg.connect(master);
-            bed.start(); lfo.start(); rumble.start();
-            this.nodes.push(bed, hp, lp, bedGain, lfo, lfoDepth, rumble, rlp, rg);
-            this.scheduleDrops();
-        }
-    },
-
-    // Individual drops tapping the glass, at irregular intervals.
-    scheduleDrops() {
-        clearTimeout(this.dropTimer);
-        if (this.current !== 'rain' || !this.master) return;
-        const ctx = getAudioContext();
-        if (!ctx) return;
-        const when = ctx.currentTime + 0.01;
-        const count = 1 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < count; i++) {
-            noiseBurst(ctx, when + Math.random() * 0.05, {
-                dur: 0.012 + Math.random() * 0.03,
-                freq: 1800 + Math.random() * 4200,
-                q: 4 + Math.random() * 6,
-                gain: 0.05 + Math.random() * 0.12,
-                dest: this.master
-            });
-        }
-        this.dropTimer = setTimeout(() => this.scheduleDrops(), 40 + Math.random() * 220);
-    },
-
-    setVolume() {
-        if (!this.master || !audioCtx) return;
-        this.master.gain.cancelScheduledValues(audioCtx.currentTime);
-        this.master.gain.setTargetAtTime(this.targetGain(), audioCtx.currentTime, 0.15);
-    },
-
-    stop(immediate = false) {
-        clearTimeout(this.dropTimer);
-        const nodes = this.nodes;
-        const master = this.master;
-        this.nodes = [];
-        this.master = null;
-        this.current = 'off';
-        if (!master || !audioCtx) return;
-        const t = audioCtx.currentTime;
-        const fade = immediate ? 0.15 : 1.2;
-        master.gain.cancelScheduledValues(t);
-        master.gain.setValueAtTime(master.gain.value, t);
-        master.gain.linearRampToValueAtTime(0.0001, t + fade);
-        setTimeout(() => {
-            nodes.forEach(n => { try { if (n.stop) n.stop(); } catch (e) { /* stopped */ } try { n.disconnect(); } catch (e) { /* gone */ } });
-            try { master.disconnect(); } catch (e) { /* gone */ }
-        }, fade * 1000 + 80);
-    }
-};
-
-function setAmbientSound(kind) {
-    appState.ambientSound = AMBIENT_SOUND_IDS.includes(kind) ? kind : 'off';
-    saveStateLocally();
-    if (typeof isNightStudioOpen === 'function' && isNightStudioOpen()) Ambient.start(appState.ambientSound);
-    if (typeof renderStudioControls === 'function') renderStudioControls();
-}
-
-function setAmbientVolume(val) {
-    appState.ambientVolume = parseInt(val, 10) || 0;
-    const lbl = document.getElementById('ambient-volume-label');
-    if (lbl) lbl.textContent = appState.ambientVolume + '%';
-    Ambient.setVolume();
-    clearTimeout(setAmbientVolume._t);
-    setAmbientVolume._t = setTimeout(() => saveStateLocally(), 400);
 }
