@@ -1,12 +1,12 @@
 // ============================================================================
-// Sectioncut Tally | Tally Ledger (js/ledger.js)
-// Merges the old Momentum Retrospective (analytics.js) and Project Progression
-// (progression.js) into one calm view: 5 gauges + a per-sheet Output Log.
+// Sectioncut Tally | Progress (js/ledger.js)
+// This week's rhythm, time and tasks first; everything else under More detail.
 // ============================================================================
 
 const Ledger = {
     rangeDays: 30,
     outputProjectId: null,
+    detailOpen: false,
     DAILY_TARGET_SEC: 25 * 60,
 
     setRange(days) {
@@ -21,7 +21,14 @@ const Ledger = {
         safeCreateIcons();
     },
 
+    toggleDetail() {
+        this.detailOpen = !this.detailOpen;
+        this.render();
+    },
+
     renderTabs() {
+        document.getElementById('ledger-more').classList.toggle('hidden', !this.detailOpen);
+        document.getElementById('ledger-more-toggle').setAttribute('aria-expanded', String(this.detailOpen));
         document.querySelectorAll('[data-ledger-range]').forEach(btn => {
             btn.classList.toggle('is-active', Number(btn.dataset.ledgerRange) === this.rangeDays);
         });
@@ -110,79 +117,74 @@ const Ledger = {
             <section class="sheet ledger-battery">
                 <div class="flex items-center justify-between gap-4">
                     <div>
-                        <div class="label-mono">Gauge 01 · Rolling Momentum Battery</div>
-                        <p class="text-xs text-ink2 mt-1">Forgiving rhythm: 25 minutes on any 5 of the last 7 days fills it. ${activeDays} of 7 days had bench time.</p>
+                        <div class="label-mono">${L.rhythm}</div>
+                        <p class="text-sm text-ink mt-1">You worked on ${activeDays} of the last 7 days.</p>
+                        <p class="text-xs text-ink2 mt-1">25 minutes on any 5 days fills the bar. Missing a day is fine.</p>
                     </div>
                     <div class="mono text-3xl font-semibold text-ink">${battery}<span class="text-base text-muted">%</span></div>
                 </div>
                 <div class="battery-rule mt-3"><div class="battery-fill" style="width:${battery}%"></div>${[1, 2, 3, 4].map(i => `<i style="left:${i * 20}%"></i>`).join('')}</div>
             </section>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="grid grid-cols-2 gap-3">
                 <section class="sheet stat-block">
-                    <div class="label-mono">Gauge 02 · Total Time Tallied</div>
+                    <div class="label-mono">${L.timeSpent}</div>
                     <div class="mono stat-value">${formatTimeHuman(totalSec)}</div>
-                    <div class="stat-sub">${logs.length} bench sessions · ${rangeLabel}</div>
+                    <div class="stat-sub">${logs.length} session${logs.length === 1 ? '' : 's'}, ${rangeLabel}</div>
                 </section>
                 <section class="sheet stat-block">
-                    <div class="label-mono">Gauge 03 · Cuts Completed</div>
+                    <div class="label-mono">${L.tasksDone}</div>
                     <div class="mono stat-value">${completed.length}</div>
-                    <div class="stat-sub">tallied · ${rangeLabel}</div>
-                </section>
-                <section class="sheet stat-block">
-                    <div class="label-mono">Clock Calibration</div>
-                    <div class="mono stat-value">${calibration === null ? '—' : calibration + '%'}</div>
-                    <div class="stat-sub">${calibration === null ? 'No boxed cuts finished in range' : `actual vs. boxed time on ${boxed.length} cut${boxed.length === 1 ? '' : 's'}`}</div>
+                    <div class="stat-sub">${rangeLabel}</div>
                 </section>
             </div>
+            <section class="sheet p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="label-mono">${L.activityGrid}</div>
+                    <div class="flex items-center gap-2 text-[11px] text-muted">Less <span class="grid30-legend">${[0, 1, 2, 3, 4, 5].map(l => `<i class="grid30-cell lv${l}"></i>`).join('')}</span> More</div>
+                </div>
+                <div class="grid30">${grid}</div>
+            </section>`;
 
-            <div class="grid grid-cols-1 lg:grid-cols-5 gap-3">
-                <section class="sheet lg:col-span-3 p-4">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="label-mono">Gauge 04 · 30-Day Activity Grid</div>
-                        <div class="grid30-legend">${[0, 1, 2, 3, 4, 5].map(l => `<i class="grid30-cell lv${l}"></i>`).join('')}</div>
-                    </div>
-                    <div class="grid30">${grid}</div>
+        document.getElementById('ledger-detail').innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <section class="sheet stat-block">
+                    <div class="label-mono">${L.calibration}</div>
+                    <div class="mono stat-value">${calibration === null ? '—' : calibration + '%'}</div>
+                    <div class="stat-sub">${calibration === null ? 'Finish a task that has a time limit to see this' : `of the time you planned, on ${boxed.length} task${boxed.length === 1 ? '' : 's'}`}</div>
                 </section>
-                <section class="sheet lg:col-span-2 p-4">
-                    <div class="label-mono mb-3">Gauge 05 · Dormant Sheet Guardian</div>
+                <section class="sheet p-4">
+                    <div class="label-mono mb-2">${L.dormant}</div>
                     ${dormant.length === 0
-                        ? `<p class="text-xs text-ink2">Every active sheet has been touched in the last 14 days.</p>`
+                        ? `<p class="text-xs text-ink2">You have touched every active project in the last 14 days.</p>`
                         : dormant.map(d => `
                             <div class="row-line">
                                 <div class="min-w-0">
                                     <div class="text-sm font-semibold text-ink truncate">${esc(d.root.title)}</div>
-                                    <div class="mono text-xs text-ochre">${d.days} days untouched</div>
+                                    <div class="text-xs text-ochre">${d.days} days since you worked on it</div>
                                 </div>
-                                <button class="btn btn-sm" onclick="switchActiveRootSlot('${d.root.id}'); enterOperatorMode();">Return to it</button>
+                                <button class="btn btn-sm" onclick="switchToProject('${d.root.id}'); enterOperatorMode();">Return to it</button>
                             </div>`).join('')}
                 </section>
             </div>
-
             <section class="sheet p-0 overflow-hidden">
-                <div class="px-4 py-3 rule-b flex items-center justify-between">
-                    <div class="label-mono">Tally History</div>
-                    <span class="mono text-xs text-muted">${history.length} entries</span>
-                </div>
+                <div class="px-4 py-3 rule-b label-mono">${L.history}</div>
                 <div class="ledger-history">
-                    ${history.length === 0 ? `<p class="p-5 text-xs text-muted text-center">No bench sessions recorded ${rangeLabel}.</p>` : history.map(l => {
+                    ${history.length === 0 ? `<p class="p-5 text-xs text-muted text-center">Nothing recorded ${rangeLabel}.</p>` : history.map(l => {
                         const d = new Date(l.endedAt);
                         const when = `${getLocalFormattedDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                        const isDone = l.kind === 'complete' || l.completedTask;
                         return `
                         <div class="history-row">
                             <span class="mono text-muted">${when}</span>
                             <span class="mono history-dur">${l.kind === 'session' ? formatTimeHuman(l.durationSeconds) : '—'}</span>
-                            <span class="history-title truncate">${esc(l.taskTitle || 'Bench session')}<span class="text-muted"> · ${esc(l.projectTitle || '')}</span></span>
-                            ${isDone ? '<span class="mini-stamp">Tallied</span>' : (l.mode === 'studio' ? '<span class="tag tag-quiet">Studio</span>' : '<span></span>')}
+                            <span class="history-title truncate">${esc(l.taskTitle || 'Work session')}<span class="text-muted"> · ${esc(l.projectTitle || '')}</span></span>
+                            ${l.kind === 'complete' || l.completedTask ? '<span class="mini-stamp">Done</span>' : '<span></span>'}
                         </div>`;
                     }).join('')}
                 </div>
-            </section>
-        `;
+            </section>`;
     },
 
-    // --- Per-sheet Output Log -------------------------------------------------
+    // --- Results per project -------------------------------------------------
     getOutputProject() {
         const roots = allProjects().filter(p => !p.parentId);
         let p = roots.find(r => r.id === this.outputProjectId);
@@ -220,20 +222,20 @@ const Ledger = {
         let body = '';
         if (type === 'metrics') body = this.metricsHTML(p);
         else if (type === 'gallery') body = this.galleryHTML(p);
-        else body = `<p class="text-xs text-ink2 py-6 text-center">This sheet is measured by its cuts alone. Switch to Snapshots to record numbers (counts, ratings, milestones) or to Gallery for progress photos.</p>`;
+        else body = `<p class="text-xs text-ink2 py-6 text-center">This project only counts finished tasks. Pick Snapshots to record numbers, or Gallery to add progress photos.</p>`;
 
         mount.innerHTML = `
             <section class="sheet p-4 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <div class="label-mono">Output Log</div>
-                        <p class="text-xs text-ink2 mt-1">What the work produced, per sheet.</p>
+                        <div class="label-mono">${L.outputLog}</div>
+                        <p class="text-xs text-ink2 mt-1">What the work produced, per project.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <select class="field field-sm" onchange="Ledger.switchOutputProject(this.value)" aria-label="Sheet">
-                            ${roots.map(r => `<option value="${r.id}" ${r.id === p.id ? 'selected' : ''}>${esc(r.title)}${r.completedAt ? ' (As-Built)' : r.isParked ? ' (Flat File)' : ''}</option>`).join('')}
+                        <select class="field field-sm" onchange="Ledger.switchOutputProject(this.value)" aria-label="Project">
+                            ${roots.map(r => `<option value="${r.id}" ${r.id === p.id ? 'selected' : ''}>${esc(r.title)}${r.completedAt ? ' (finished)' : r.isParked ? ' (parked)' : ''}</option>`).join('')}
                         </select>
-                        <div class="seg">${tab('metrics', 'Snapshots')}${tab('gallery', 'Gallery')}${tab('binary', 'Cuts only')}</div>
+                        <div class="seg">${tab('metrics', 'Snapshots')}${tab('gallery', 'Gallery')}${tab('binary', 'Tasks only')}</div>
                     </div>
                 </div>
                 ${body}
@@ -383,7 +385,7 @@ const Ledger = {
                 saveStateLocally();
                 Ledger.renderOutputLog();
                 safeCreateIcons();
-                UI.toast('Photo added to the Output Log', { tone: 'ok' });
+                UI.toast(`Photo added to the ${L.outputLog}`, { tone: 'ok' });
             };
             img.onerror = () => UI.toast('That file could not be read as an image.', { tone: 'alert' });
             img.src = e.target.result;
@@ -392,7 +394,7 @@ const Ledger = {
     },
 
     async deleteGalleryItem(id) {
-        const ok = await UI.confirmAction({ title: 'Delete this photo?', body: 'The compressed image and its notes are removed from the Output Log.', confirmLabel: 'Delete photo', tone: 'alert' });
+        const ok = await UI.confirmAction({ title: 'Delete this photo?', body: 'The compressed image and its notes are removed.', confirmLabel: 'Delete photo', tone: 'alert' });
         if (!ok) return;
         const p = this.getOutputProject();
         p.progression.gallery = p.progression.gallery.filter(g => g.id !== id);

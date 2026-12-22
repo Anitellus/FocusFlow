@@ -91,14 +91,14 @@ const THEME_IDS = ['vellum', 'blueprint', 'night'];
 const LEGACY_THEME_MAP = { light: 'vellum', dark: 'blueprint', earth: 'night', fire: 'night' };
 const READINESS_IDS = ['slice', 'spike', 'boulder'];
 const ATMOSPHERE_IDS = ['rain', 'blueprint', 'dawn'];
-const AMBIENT_SOUND_IDS = ['off', 'rain', 'brown'];
 const AUDIO_FAMILY_IDS = ['pencil', 'woodblock', 'chime'];
 const DEPRECATED_KEYS = [
     'activeMascotId', 'unlockAllMascotsTest', 'mascotBehavior', 'mascotScale', 'hideUnlockBtn',
-    'pickerPrimary', 'pickerSecondary', 'pickerTertiary', 'selectPattern', 'bloomOpacity', 'saveStateDrawerOpen'
+    'pickerPrimary', 'pickerSecondary', 'pickerTertiary', 'selectPattern', 'bloomOpacity', 'saveStateDrawerOpen',
+    'reduceMotion', 'ambientSound', 'ambientVolume', 'completedTasksDrawerOpen'
 ];
 // Fields that describe *this device's* moment-to-moment state and never travel to the cloud.
-const DEVICE_LOCAL_KEYS = ['activeTimerSession', 'continuousFocusSeconds', 'lastPausedAt', 'completedTasksDrawerOpen'];
+const DEVICE_LOCAL_KEYS = ['activeTimerSession', 'continuousFocusSeconds', 'lastPausedAt', 'detailsOpen'];
 
 const DEVICE_ID = (() => {
     try {
@@ -122,7 +122,8 @@ function createDefaultPrefs() {
         lastPausedAt: null,
         sprintStartDate: new Date().toISOString(),
         sprintCycleDays: 30,
-        completedTasksDrawerOpen: false,
+        detailsOpen: false,
+        welcomeSeen: false,
         audioFamily: 'woodblock',
         audioVolume: 70,
         audioMuted: false,
@@ -130,9 +131,6 @@ function createDefaultPrefs() {
         jitterAudioWindow: 30,
         timePulseEnabled: true,
         studioAtmosphere: 'rain',
-        ambientSound: 'off',
-        ambientVolume: 40,
-        reduceMotion: false,
         breathingGlow: true,
         collapsedProjects: {},
         scratchpad: [],
@@ -146,7 +144,7 @@ function makeTask(title, opts = {}) {
     const readiness = READINESS_IDS.includes(opts.readiness) ? opts.readiness : 'slice';
     return {
         id: 't-' + generateId(),
-        title: String(title || 'Untitled cut'),
+        title: String(title || 'Untitled task'),
         readiness,
         isOnDeck: !!opts.isOnDeck,
         estimatedTime: opts.estimatedTime !== undefined ? opts.estimatedTime : (readiness === 'spike' ? 20 * 60 : 0),
@@ -165,7 +163,7 @@ function makeProject(title, parentId = null, extra = {}) {
     return Object.assign({
         id: 'proj-' + generateId(),
         parentId: parentId || null,
-        title: String(title || 'Untitled sheet'),
+        title: String(title || 'Untitled project'),
         goal: '',
         deadline: '',
         notes: '',
@@ -182,7 +180,7 @@ function makeProject(title, parentId = null, extra = {}) {
     }, extra);
 }
 
-// A small drafting-room sample so a cold start shows how sheets, phases and cuts fit together.
+// The optional example project offered at the end of the welcome tour.
 function createSampleState() {
     const st = createDefaultPrefs();
     const root = makeProject('Backyard Deck', null, {
@@ -296,7 +294,7 @@ function getActiveRootProjects() { return allProjects().filter(p => !p.parentId 
 function getParkedRootProjects() { return allProjects().filter(p => !p.parentId && p.isParked && !p.completedAt); }
 function getCompletedRootProjects() { return allProjects().filter(p => !p.parentId && p.completedAt); }
 
-// Strict 1 Headliner + 1 Co-Pilot: overflow roots are parked in the Flat File, never deleted.
+// Strict 1 Headliner + 1 Co-Pilot: extra projects are parked, never deleted.
 function enforceProjectSlotLimits() {
     allProjects().forEach(p => {
         if (p.parentId) p.slotRole = null;
@@ -361,7 +359,7 @@ function cleanId(id, prefix) {
 function normalizeTask(raw) {
     const t = Object.assign({}, raw || {});
     t.id = cleanId(t.id, 't-');
-    t.title = String(t.title || 'Untitled cut');
+    t.title = String(t.title || 'Untitled task');
     t.readiness = READINESS_IDS.includes(t.readiness) ? t.readiness : 'slice';
     t.isCompleted = !!t.isCompleted;
     t.isOnDeck = !!t.isOnDeck && !t.isCompleted;
@@ -388,7 +386,7 @@ function normalizeProject(raw) {
     const p = Object.assign({}, raw || {});
     p.id = cleanId(p.id, 'proj-');
     p.parentId = p.parentId ? cleanId(p.parentId, '') || null : null;
-    p.title = String(p.title || 'Untitled sheet');
+    p.title = String(p.title || 'Untitled project');
     ['goal', 'deadline', 'notes', 'retrospectiveNotes'].forEach(k => { if (typeof p[k] !== 'string') p[k] = ''; });
     p.isParked = !!p.isParked;
     p.slotRole = ['headliner', 'copilot'].includes(p.slotRole) ? p.slotRole : null;
@@ -414,7 +412,7 @@ function normalizeProject(raw) {
 
 // Runs every load, import and cloud pull through one pipeline so legacy FocusFlow
 // (v11) data and Sectioncut Tally (v1) data end up in exactly the same shape.
-function normalizeState(raw, opts = {}) {
+function normalizeState(raw) {
     const src = raw && typeof raw === 'object' ? deepClone(raw) : {};
     const isLegacy = src.schema !== 'sectioncut_tally';
     const out = Object.assign(createDefaultPrefs(), src);
@@ -429,9 +427,8 @@ function normalizeState(raw, opts = {}) {
     out.audioVolume = clampNum(out.audioVolume, 0, 100, 70);
     out.audioMuted = !!out.audioMuted;
     out.studioAtmosphere = ATMOSPHERE_IDS.includes(out.studioAtmosphere) ? out.studioAtmosphere : 'rain';
-    out.ambientSound = AMBIENT_SOUND_IDS.includes(out.ambientSound) ? out.ambientSound : 'off';
-    out.ambientVolume = clampNum(out.ambientVolume, 0, 100, 40);
-    out.reduceMotion = !!out.reduceMotion;
+    out.detailsOpen = !!out.detailsOpen;
+    out.welcomeSeen = !!out.welcomeSeen;
     out.breathingGlow = out.breathingGlow !== false;
     out.timePulseEnabled = out.timePulseEnabled !== false;
     out.jitterAudioBase = clampNum(out.jitterAudioBase, 60, 3600, 300);
@@ -455,7 +452,7 @@ function normalizeState(raw, opts = {}) {
     }) : [];
 
     out.projects = Array.isArray(out.projects) ? out.projects.filter(p => p && typeof p === 'object').map(normalizeProject) : [];
-    // Re-root orphans (parent missing) into the Flat File rather than dropping them.
+    // Re-root orphans (parent missing) as parked projects rather than dropping them.
     const ids = new Set(out.projects.map(p => p.id));
     out.projects.forEach(p => {
         if (p.parentId && !ids.has(p.parentId)) { p.parentId = null; p.isParked = true; }
@@ -465,12 +462,6 @@ function normalizeState(raw, opts = {}) {
     const prevState = appState;
     appState = out;
     try {
-        if (out.projects.length === 0 && opts.seedIfEmpty) {
-            const sample = createSampleState();
-            out.projects = sample.projects;
-            out.activeProjectId = sample.activeProjectId;
-            out.meta.pristine = true;
-        }
         if (!findProject(out.activeProjectId)) out.activeProjectId = (out.projects[0] || {}).id || null;
         // activePhaseId always refers to a depth-1 phase of that root.
         out.projects.filter(p => !p.parentId).forEach(root => {
@@ -483,7 +474,7 @@ function normalizeState(raw, opts = {}) {
             }
         });
         enforceProjectSlotLimits();
-        // Front Rail hard cap: max 3 pinned cuts per root sheet.
+        // Next up holds at most 3 pinned tasks per project.
         out.projects.filter(p => !p.parentId).forEach(root => {
             let count = 0;
             [root, ...getAllDescendants(root.id)].forEach(proj => (proj.tasks || []).forEach(t => {
@@ -542,7 +533,7 @@ function saveStateLocally(opts = {}) {
 function warnQuota() {
     if (Date.now() - lastQuotaWarning < 60000) return;
     lastQuotaWarning = Date.now();
-    if (typeof UI !== 'undefined') UI.toast('Local storage is full. Export a JSON backup and remove some Output Log photos.', { tone: 'alert', duration: 7000 });
+    if (typeof UI !== 'undefined') UI.toast('Local storage is full. Export a JSON backup and remove some progress photos.', { tone: 'alert', duration: 7000 });
 }
 
 function getStorageFootprint() {
@@ -555,7 +546,7 @@ function loadInitialState() {
     // 1. Current schema
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return normalizeState(JSON.parse(raw), { seedIfEmpty: true });
+        if (raw) return normalizeState(JSON.parse(raw));
     } catch (e) { console.warn('Sectioncut Tally: could not parse saved state, checking legacy key.', e); }
 
     // 2. One-time non-destructive migration from FocusFlow (legacy key is left untouched)
@@ -564,7 +555,7 @@ function loadInitialState() {
         if (legacyRaw) {
             const legacy = JSON.parse(legacyRaw);
             if (legacy && Array.isArray(legacy.projects)) {
-                const migrated = normalizeState(legacy, { seedIfEmpty: true });
+                const migrated = normalizeState(legacy);
                 migrated.meta.migratedFrom = 'focus_flow_v11';
                 migrated.meta.dirty = true;
                 migrated.meta.updatedAt = Date.now();
@@ -578,7 +569,7 @@ function loadInitialState() {
     } catch (e) { console.warn('Sectioncut Tally: legacy FocusFlow data could not be migrated.', e); }
 
     // 3. Cold start
-    const fresh = normalizeState(createSampleState());
+    const fresh = normalizeState(createDefaultPrefs());
     fresh.meta.pristine = true;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); } catch (e) { /* private mode */ }
     return fresh;
@@ -623,7 +614,7 @@ function importDataJSON(event) {
         const label = imported.schema === 'sectioncut_tally' ? 'Sectioncut Tally' : 'FocusFlow';
         const ok = await UI.confirmAction({
             title: 'Restore this backup?',
-            body: `This replaces the workspace on this device with the ${label} backup “${file.name}” (${imported.projects.length} sheets and tracks). Signed in, the restore also syncs to your other devices.`,
+            body: `This replaces the workspace on this device with the ${label} backup “${file.name}” (${imported.projects.filter(p => p && !p.parentId).length} projects). Signed in, the restore also syncs to your other devices.`,
             confirmLabel: 'Restore backup',
             tone: 'alert'
         });
@@ -631,9 +622,10 @@ function importDataJSON(event) {
         if (typeof stopTimerForExternalChange === 'function') stopTimerForExternalChange();
         try { localStorage.setItem(PRE_SYNC_BACKUP_KEY, JSON.stringify(appState)); } catch (err) { /* best effort */ }
         const keepRev = appState.meta.rev;
-        const next = normalizeState(imported, { seedIfEmpty: true });
+        const next = normalizeState(imported);
         next.meta.rev = keepRev;
         next.activeTimerSession = null;
+        next.welcomeSeen = true;
         appState = next;
         saveStateLocally();
         if (typeof renderApp === 'function') renderApp();
@@ -681,7 +673,7 @@ function summarizeState(st) {
         cuts: tasks.length,
         done: tasks.filter(t => t.isCompleted).length,
         lastActivity: when,
-        label: `${roots.length} sheets · ${tasks.length} cuts · last activity ${when ? formatRelativeTimeAgo(new Date(when).toISOString()) : 'unknown'}`
+        label: `${roots.length} projects · ${tasks.length} tasks · last activity ${when ? formatRelativeTimeAgo(new Date(when).toISOString()) : 'unknown'}`
     };
 }
 
@@ -838,6 +830,7 @@ const CloudSync = {
         const recommendCloud = remote.lastActivity > local.lastActivity;
         const sourceLabel = source === 'legacy' ? 'FocusFlow cloud copy' : 'Cloud copy';
         const choice = await UI.choose({
+            label: 'Personal sync',
             title: source === 'legacy' ? 'Found your FocusFlow cloud workspace' : 'This device and the cloud both changed',
             body: source === 'legacy'
                 ? 'Pick which workspace becomes your Sectioncut Tally workspace on every device. The other copy is kept as a safety backup on this device (and the old FocusFlow cloud document is never changed).'
@@ -888,14 +881,15 @@ const CloudSync = {
     adoptRemote(data, { markDirty }) {
         const keep = {};
         DEVICE_LOCAL_KEYS.forEach(k => { keep[k] = appState[k]; });
-        const next = normalizeState(data, { seedIfEmpty: true });
+        const next = normalizeState(data);
         DEVICE_LOCAL_KEYS.forEach(k => { next[k] = keep[k]; });
         const remoteRev = next.meta.rev || 0;
         next.meta.dirty = !!markDirty;
         next.meta.pristine = false;
+        next.welcomeSeen = next.welcomeSeen || appState.welcomeSeen;
         appState = next;
         if (appState.activeTimerSession && !findTask(appState.activeTimerSession.projectId, appState.activeTimerSession.taskId)) {
-            // The running cut was deleted on another device: close the session cleanly.
+            // The running task was deleted on another device: close the session cleanly.
             if (typeof stopTimerForExternalChange === 'function') stopTimerForExternalChange();
         }
         saveStateLocally({ silent: true });
@@ -929,7 +923,7 @@ const CloudSync = {
         payload.meta = Object.assign({}, payload.meta, { rev, updatedAt: Date.now(), deviceId: DEVICE_ID });
         const size = new Blob([JSON.stringify(payload)]).size;
         if (size > FIRESTORE_DOC_LIMIT * 0.98) {
-            this.setStatus('error', `Workspace is ${Math.round(size / 1024)} KB, over the 1 MB cloud limit. Remove some Output Log photos to resume syncing.`);
+            this.setStatus('error', `Workspace is ${Math.round(size / 1024)} KB, over the 1 MB cloud limit. Remove some progress photos to resume syncing.`);
             return;
         }
         this.pushing = true;

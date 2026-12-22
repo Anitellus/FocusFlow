@@ -96,14 +96,16 @@ const UI = {
     },
 
     // --- Promise-based multiple choice (used for sync conflicts) ---
-    choose({ title, body = '', options = [], dismissible = true }) {
+    choose({ title, label = '', body = '', options = [], dismissible = true, cancelLabel = 'Decide later' }) {
         return new Promise(resolve => {
             const modal = document.getElementById('choice-modal');
             if (!modal) { resolve(null); return; }
+            document.getElementById('choice-label').textContent = label;
             document.getElementById('choice-title').textContent = title;
             document.getElementById('choice-body').textContent = body;
             const list = document.getElementById('choice-options');
             const cancel = document.getElementById('choice-cancel');
+            cancel.textContent = cancelLabel;
             cancel.classList.toggle('hidden', !dismissible);
             if (dismissible) modal.removeAttribute('data-no-esc'); else modal.setAttribute('data-no-esc', '');
             list.innerHTML = options.map((o, i) => `

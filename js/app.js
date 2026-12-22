@@ -1,27 +1,26 @@
 // ============================================================================
-// Sectioncut Tally | Operator Engine, Night Studio & Shell Router (js/app.js)
+// Sectioncut Tally | Operator, projects and screen routing (js/app.js)
 // ============================================================================
 
 let isPlaying = false;
 let timerInterval = null;
 let heartbeatCounter = 0;
 let currentMode = 'operator';   // 'operator' | 'architect'
-let currentView = 'focus';      // 'focus' | 'board' | 'vault' | 'horizons' | 'ledger'
+let currentView = 'plan';       // 'plan' | 'parked' | 'progress'
 let activeSlicerTarget = null;  // { projectId, taskId }
 let pendingSwap = null;         // { incomingId, role, outgoingId }
 let activePostDocProjectId = null;
 let breakInterval = null;
-let hiddenAt = null;
-let hiddenTimeout = null;
-let specDrawerState = { taskId: null, open: false };
 let lastPausedTaskRef = null;   // { projectId, taskId } for the anchor modal
 
-const AWAY_AUTOPAUSE_MS = 15 * 60 * 1000;
+const CLOSED_PAGE_ALLOWANCE_MS = 15 * 60 * 1000;   // time credited after the page itself is closed
+const ANCHOR_MIN_SEC = 60;                          // shorter sessions pause without asking for a note
 const PACE_BOUNDARY_SEC = 90 * 60;
 const MAX_SESSION_SEC = 4 * 3600;
-const READINESS_LABEL = { slice: '⚡ Ready Cut', spike: '🔍 20m Spike', boulder: '🐘 Boulder' };
+const READINESS_LABEL = { slice: L.ready, spike: L.spike, boulder: L.boulder };
 
-const LEGACY_VIEW_MAP = { map: 'board', calendar: 'horizons', progress: 'ledger', analytics: 'ledger', focus: 'focus' };
+// Older names for the Architect tabs still work.
+const VIEW_ALIAS = { board: 'plan', map: 'plan', vault: 'parked', ledger: 'progress', analytics: 'progress' };
 
 // ============================================================================
 // 1. SMALL HELPERS
@@ -34,7 +33,7 @@ function getActiveTask() {
 
 function readinessTagHTML(task, short = false) {
     const r = getTaskReadiness(task);
-    const text = short ? { slice: '⚡ Ready', spike: '🔍 Spike', boulder: '🐘 Boulder' }[r] : READINESS_LABEL[r];
+    const text = short ? { slice: L.readyShort, spike: L.spikeShort, boulder: L.boulderShort }[r] : READINESS_LABEL[r];
     return `<span class="tag tag-${r}">${text}</span>`;
 }
 
@@ -47,15 +46,6 @@ function formatDurationPrecise(sec) {
 
 function phaseIndexLabel(i) { return String(i + 1).padStart(2, '0'); }
 
-function trackPathLabel(leaf) {
-    if (!leaf) return '';
-    const root = getRootProject(leaf);
-    if (!root || leaf.id === root.id) return 'Single track';
-    const phase = getPhaseOf(leaf);
-    if (phase && phase.id !== leaf.id) return `${phase.title} › ${leaf.title}`;
-    return leaf.title;
-}
-
 function isTypingTarget(el) {
     if (!el || el === document.body) return false;
     const tag = el.tagName;
@@ -67,57 +57,49 @@ function isTypingTarget(el) {
 // ============================================================================
 
 function enterOperatorMode() {
-    if (typeof TreeScopeEngine !== 'undefined' && TreeScopeEngine.isFullscreen) TreeScopeEngine.toggleFullscreen();
+    if (TreeScopeEngine.isFullscreen) TreeScopeEngine.toggleFullscreen();
     currentMode = 'operator';
-    currentView = 'focus';
-    document.getElementById('view-operator').classList.remove('hidden');
-    document.getElementById('view-architect').classList.add('hidden');
-    document.getElementById('mode-btn-operator').classList.add('is-active');
-    document.getElementById('mode-btn-architect').classList.remove('is-active');
+    showMode();
     renderApp();
 }
 
-function enterArchitectMode(subView) {
+function enterArchitectMode(view) {
     if (isPlaying) {
         const sec = pauseTimer({});
-        UI.toast(`Clock paused for planning · ${formatDurationPrecise(sec)} logged`);
+        UI.toast(`Stopwatch paused for planning · ${formatDurationPrecise(sec)} logged`);
     }
     if (isNightStudioOpen()) closeNightStudio();
+    if (currentMode !== 'architect') PlanView.followCurrentTask();
     currentMode = 'architect';
-    document.getElementById('view-operator').classList.add('hidden');
-    document.getElementById('view-architect').classList.remove('hidden');
-    document.getElementById('mode-btn-operator').classList.remove('is-active');
-    document.getElementById('mode-btn-architect').classList.add('is-active');
-    const target = LEGACY_VIEW_MAP[subView] || subView;
-    switchView(!target || target === 'focus' ? (currentView !== 'focus' ? currentView : 'board') : target);
+    showMode();
+    switchView(view || currentView);
 }
 
-function switchView(viewName) {
-    viewName = LEGACY_VIEW_MAP[viewName] || viewName;
-    if (viewName === 'focus') { enterOperatorMode(); return; }
-    if (currentMode !== 'architect') { enterArchitectMode(viewName); return; }
-    currentView = viewName;
-    ['board', 'vault', 'horizons', 'ledger'].forEach(key => {
-        const el = document.getElementById(`view-${key}-container`);
-        if (el) el.classList.toggle('hidden', key !== viewName);
-        const tab = document.getElementById(`arch-tab-${key}`);
-        if (tab) tab.classList.toggle('is-active', key === viewName);
+function showMode() {
+    const op = currentMode === 'operator';
+    document.getElementById('view-operator').classList.toggle('hidden', !op);
+    document.getElementById('view-architect').classList.toggle('hidden', op);
+    document.getElementById('mode-btn-operator').classList.toggle('is-active', op);
+    document.getElementById('mode-btn-architect').classList.toggle('is-active', !op);
+}
+
+function switchView(view) {
+    view = VIEW_ALIAS[view] || view;
+    if (view === 'calendar' || view === 'horizons') { PlanView.pane = 'calendar'; view = 'plan'; }
+    if (currentMode !== 'architect') { enterArchitectMode(view); return; }
+    if (view !== 'plan' && TreeScopeEngine.isFullscreen) TreeScopeEngine.toggleFullscreen();
+    currentView = view;
+    ['plan', 'parked', 'progress'].forEach(key => {
+        document.getElementById(`view-${key}-container`).classList.toggle('hidden', key !== view);
+        document.getElementById(`arch-tab-${key}`).classList.toggle('is-active', key === view);
     });
     renderArchitectView();
 }
 
 function renderArchitectView() {
-    if (currentView === 'board') {
-        const root = getRootProject(getActiveProject());
-        if (root && !TreeScopeEngine.activeProjectId) TreeScopeEngine.activeProjectId = root.id;
-        TreeScopeEngine.render();
-    } else if (currentView === 'vault') {
-        renderProjectVault();
-    } else if (currentView === 'horizons') {
-        renderCalendarView();
-    } else if (currentView === 'ledger') {
-        Ledger.render();
-    }
+    if (currentView === 'plan') PlanView.render();
+    else if (currentView === 'parked') renderParkedView();
+    else Ledger.render();
     safeCreateIcons();
 }
 
@@ -159,21 +141,21 @@ function updateDials() {
     const over = !!task && est > 0 && actual > est;
     const r = task ? getTaskReadiness(task) : 'slice';
 
-    let state = 'Ready on the bench';
-    if (!task) state = 'Pick a cut below';
-    else if (task.isCompleted) state = 'Tallied';
-    else if (isPlaying) state = over ? `Bonus flow +${Math.floor((actual - est) / 60)}m` : 'In flow';
-    else if (r === 'boulder') state = 'Slice before starting';
-    else if (actual > 0) state = 'Paused · ready to resume';
+    let state = L.dialReady;
+    if (!task) state = 'No task yet';
+    else if (task.isCompleted) state = 'Done';
+    else if (isPlaying) state = over ? `${L.dialOver} +${Math.floor((actual - est) / 60)}m` : L.dialRunning;
+    else if (r === 'boulder') state = L.dialBoulder;
+    else if (actual > 0) state = L.dialPaused;
 
-    let box = 'Open flow';
-    if (task && r === 'boulder') box = 'Click to slice';
+    let box = L.openFlow;
+    if (task && r === 'boulder') box = L.sliceIt;
     else if (est > 0) box = `${Math.round(est / 60)}m box`;
 
     document.querySelectorAll('.dial').forEach(dial => {
         dial.classList.toggle('is-running', isPlaying);
         dial.classList.toggle('is-over', over);
-        dial.classList.toggle('glow-on', appState.breathingGlow !== false && !appState.reduceMotion);
+        dial.classList.toggle('glow-on', appState.breathingGlow !== false);
         const arc = dial.querySelector('[data-dial-arc]');
         const halo = dial.querySelector('[data-dial-halo]');
         const progress = Math.min(actual / target, 1);
@@ -190,9 +172,6 @@ function updateDials() {
         if (b) b.textContent = box;
     });
 
-    const gpsTime = document.getElementById('gps-time');
-    const root = getRootProject(getActiveProject());
-    if (gpsTime && root) gpsTime.textContent = formatTimeCompact(getCumulativeTime(root.id));
     updateDocumentTitle();
 }
 
@@ -218,12 +197,10 @@ function toggleTimer() {
     }
     if (!task || task.isCompleted) {
         if (isNightStudioOpen()) closeNightStudio();
-        const input = document.getElementById('quick-add-input');
-        if (input) input.focus();
-        UI.toast('Pick a cut from the track or add one first.');
+        openStart(getActiveRoot() ? 'task' : 'project');
         return;
     }
-    // Anti-paralysis guardrail: Boulders are sliced before the clock starts.
+    // Anti-paralysis guardrail: tasks that are too big are split before the clock starts.
     if (getTaskReadiness(task) === 'boulder') {
         openTaskSlicerModal(proj.id, task.id);
         return;
@@ -288,9 +265,13 @@ function timerTick() {
     const s = appState.activeTimerSession;
     if (!s || !findTask(s.projectId, s.taskId)) { stopTimerForExternalChange(); return; }
     applyElapsed();
+    // The stopwatch keeps running in a background tab. If the device slept past the
+    // break, only the time up to the break is counted.
     if (appState.continuousFocusSeconds >= PACE_BOUNDARY_SEC) {
-        pauseTimer({});
-        triggerCompulsoryBreak();
+        const breakAt = s.startedAt + Math.max(0, PACE_BOUNDARY_SEC - (s.baseCont || 0)) * 1000;
+        const rested = Math.floor((Date.now() - breakAt) / 1000);
+        pauseTimer({ endAt: breakAt });
+        triggerCompulsoryBreak(rested);
         return;
     }
     if (++heartbeatCounter >= 15) {
@@ -318,9 +299,9 @@ function pauseTimer({ endAt = null, askAnchor = false, completed = false } = {})
             id: 'sess-' + generateId(),
             kind: 'session',
             taskId: s.taskId,
-            taskTitle: task ? task.title : ((appState.liveSession && appState.liveSession.taskTitle) || 'Bench session'),
+            taskTitle: task ? task.title : ((appState.liveSession && appState.liveSession.taskTitle) || 'Work session'),
             projectId: s.projectId,
-            projectTitle: proj ? proj.title : 'Track',
+            projectTitle: proj ? proj.title : 'Project',
             startedAt: new Date(s.startedAt).toISOString(),
             endedAt: new Date(end).toISOString(),
             durationSeconds: elapsed,
@@ -336,7 +317,7 @@ function pauseTimer({ endAt = null, askAnchor = false, completed = false } = {})
     if (!completed) playSound('pause');
     renderApp();
 
-    if (askAnchor && task && !completed) {
+    if (askAnchor && task && elapsed >= ANCHOR_MIN_SEC) {
         lastPausedTaskRef = { projectId: s.projectId, taskId: s.taskId };
         document.getElementById('anchor-paused-time').textContent = formatDurationPrecise(elapsed);
         document.getElementById('anchor-stopped').value = '';
@@ -346,7 +327,7 @@ function pauseTimer({ endAt = null, askAnchor = false, completed = false } = {})
     return elapsed;
 }
 
-// Used when the running cut disappears (import, remote delete) or external state changes.
+// Used when the running task disappears (import, remote delete) or external state changes.
 function stopTimerForExternalChange() {
     if (!isPlaying && !appState.activeTimerSession) return;
     if (!isPlaying) { appState.activeTimerSession = null; return; }
@@ -356,12 +337,12 @@ function stopTimerForExternalChange() {
 function confirmAnchor() {
     const ref = lastPausedTaskRef;
     const task = ref ? findTask(ref.projectId, ref.taskId) : null;
-    if (task) {
-        const stopped = document.getElementById('anchor-stopped').value.trim();
-        const next = document.getElementById('anchor-next').value.trim();
+    const stopped = document.getElementById('anchor-stopped').value.trim();
+    const next = document.getElementById('anchor-next').value.trim();
+    if (task && (stopped || next)) {
         task.lastParkedContext = {
-            whereStopped: stopped || 'Mid-cut pause',
-            next60sAction: next || `Continue “${task.title}”`,
+            whereStopped: stopped,
+            next60sAction: next,
             parkedAt: new Date().toISOString()
         };
         saveStateLocally();
@@ -369,25 +350,11 @@ function confirmAnchor() {
     lastPausedTaskRef = null;
     UI.closeModal('anchor-modal');
     renderApp();
-    UI.toast('Anchor set', { tone: 'ok' });
 }
 
 function skipAnchor() {
     lastPausedTaskRef = null;
     UI.closeModal('anchor-modal');
-}
-
-function executeLaunchpadResume() {
-    const task = getActiveTask();
-    if (task) task.lastParkedContext = null;
-    saveStateLocally();
-    if (!isPlaying) toggleTimer(); else renderApp();
-}
-
-function dismissLaunchpad() {
-    const task = getActiveTask();
-    if (task) { task.lastParkedContext = null; saveStateLocally(); }
-    renderApp();
 }
 
 // Recover a session that was running when the page was closed or reloaded.
@@ -404,38 +371,18 @@ function recoverTimerSession() {
     if (gap < 2 * 60 * 1000) {
         applyElapsed();
         beginTicking();
-        UI.toast('Clock resumed after reload', { tone: 'ok' });
+        UI.toast('Stopwatch still running', { tone: 'ok' });
     } else {
         // The page was closed for a while: credit time up to the last heartbeat plus the
-        // same 15-minute away allowance the live timer uses, then close the session.
+        // short allowance, then close the session.
         isPlaying = true;
-        const sec = pauseTimer({ endAt: Math.min(Date.now(), lastBeat + AWAY_AUTOPAUSE_MS) });
+        const sec = pauseTimer({ endAt: Math.min(Date.now(), lastBeat + CLOSED_PAGE_ALLOWANCE_MS) });
         UI.toast(`Recovered ${formatDurationPrecise(sec)} from an interrupted session`, { tone: 'ok', duration: 5000 });
     }
 }
 
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-        if (isPlaying) {
-            hiddenAt = Date.now();
-            if (appState.activeTimerSession) { appState.activeTimerSession.lastBeat = Date.now(); saveStateLocally({ silent: true }); }
-            clearTimeout(hiddenTimeout);
-            hiddenTimeout = setTimeout(() => {
-                if (isPlaying && document.hidden) pauseTimer({ endAt: hiddenAt + AWAY_AUTOPAUSE_MS });
-            }, AWAY_AUTOPAUSE_MS);
-        }
-    } else {
-        clearTimeout(hiddenTimeout);
-        if (isPlaying && hiddenAt && Date.now() - hiddenAt > AWAY_AUTOPAUSE_MS) {
-            const sec = pauseTimer({ endAt: hiddenAt + AWAY_AUTOPAUSE_MS });
-            UI.toast(`Paused after 15 minutes away · ${formatDurationPrecise(sec)} logged`, { duration: 5000 });
-        } else if (!isPlaying && hiddenAt) {
-            // The background timeout already paused it.
-        }
-        hiddenAt = null;
-        if (isPlaying) updateDials();
-    }
-});
+// Background tabs tick slowly, so catch up as soon as the page is visible again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && isPlaying) timerTick(); });
 
 window.addEventListener('pagehide', () => {
     if (isPlaying && appState.activeTimerSession) {
@@ -446,23 +393,23 @@ window.addEventListener('pagehide', () => {
 });
 
 // --- 90-minute pace boundary ---
-function triggerCompulsoryBreak() {
+function triggerCompulsoryBreak(alreadyRested = 0) {
     const overlay = document.getElementById('pace-overlay');
     const display = document.getElementById('pace-countdown');
     const btn = document.getElementById('pace-dismiss');
     overlay.classList.remove('hidden');
-    let remaining = 180;
+    let remaining = Math.max(1, 180 - alreadyRested);
     btn.disabled = true;
-    btn.textContent = 'Resetting…';
-    display.textContent = '03:00';
+    btn.textContent = 'Resting…';
+    display.textContent = formatClock(remaining);
     clearInterval(breakInterval);
     breakInterval = setInterval(() => {
         remaining--;
-        display.textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+        display.textContent = formatClock(remaining);
         if (remaining <= 0) {
             clearInterval(breakInterval);
             btn.disabled = false;
-            btn.textContent = 'Back to the bench';
+            btn.textContent = 'Back to work';
             playSound('step');
         }
     }, 1000);
@@ -484,7 +431,7 @@ function completeActiveTask() {
     const task = getActiveTask();
     const proj = getActiveProject();
     if (!task || task.isCompleted) {
-        UI.toast('No open cut on the dial.');
+        UI.toast('No open task to finish.');
         return;
     }
     if (isPlaying) {
@@ -494,8 +441,8 @@ function completeActiveTask() {
     }
     markTaskDone(task);
     playSound('complete');
-    UI.stamp(`TALLIED // ${formatDurationPrecise(task.actualTime)}`, task.title);
-    advanceToNextCut(proj, task);
+    UI.stamp(`DONE // ${formatDurationPrecise(task.actualTime)}`, task.title);
+    advanceToNextTask(proj);
     saveStateLocally();
     renderApp();
 }
@@ -523,185 +470,158 @@ function markTaskDone(task) {
     task.lastParkedContext = null;
 }
 
-function advanceToNextCut(proj, doneTask) {
-    const root = getRootProject(proj);
-    const rail = root ? getOnDeckTasksForRoot(root.id).filter(e => e.task.id !== doneTask.id) : [];
-    if (rail.length > 0) {
-        appState.activeProjectId = rail[0].project.id;
-        rail[0].project.activeTaskId = rail[0].task.id;
-        return;
-    }
-    const nextLocal = (proj.tasks || []).find(t => !t.isCompleted);
-    if (nextLocal) { proj.activeTaskId = nextLocal.id; return; }
+// Next up first, then the same list, then the rest of the project.
+function advanceToNextTask(proj) {
     proj.activeTaskId = null;
+    const next = getNextUp(getRootProject(proj), 1)[0];
+    if (!next) return;
+    appState.activeProjectId = next.project.id;
+    next.project.activeTaskId = next.task.id;
 }
 
 // ============================================================================
-// 6. SHEET GPS CARD (Band A: Horizon, Band B: Anchor, Band C: Front Rail)
+// 6. OPERATOR: ONE TASK, ONE STOPWATCH
 // ============================================================================
 
-function resolveCurrentLeaf(root) {
-    const activeProj = getActiveProject();
-    const leaves = getLeafProjects(root.id);
-    if (activeProj && getRootProject(activeProj) === root && !hasSubProjects(activeProj.id)) return activeProj;
+function projectScope(rootId) { return [findProject(rootId), ...getAllDescendants(rootId)].filter(Boolean); }
+function openTasksIn(proj) { return (proj.tasks || []).filter(t => !t.isCompleted); }
+
+// The list the current task lives in. Falls through to the next list with open
+// tasks so finishing one part of a project always leads into the next.
+function resolveCurrentList(root) {
+    const scope = projectScope(root.id);
+    const active = findProject(appState.activeProjectId);
+    if (isPlaying && active) return active;
     const phase = findProject(root.activePhaseId);
-    const phaseLeaves = phase ? leaves.filter(l => l.id === phase.id || getPhaseOf(l) === phase) : [];
-    const pick = phaseLeaves.find(l => (l.tasks || []).some(t => !t.isCompleted)) || phaseLeaves[0]
-        || leaves.find(l => (l.tasks || []).some(t => !t.isCompleted)) || leaves[0] || root;
+    const inPhase = phase ? projectScope(phase.id) : [];
+    const pick = (active && scope.includes(active) && openTasksIn(active).length ? active : null)
+        || inPhase.find(p => openTasksIn(p).length)
+        || scope.find(p => openTasksIn(p).length)
+        || (active && scope.includes(active) ? active : null)
+        || getLeafProjects(root.id)[0] || root;
     appState.activeProjectId = pick.id;
     return pick;
 }
 
-function renderStudioGPS() {
-    const activeProj = getActiveProject();
-    const root = getRootProject(activeProj);
-    const card = document.getElementById('gps-card');
-    if (!root || root.isParked || root.completedAt) {
-        document.getElementById('gps-title').textContent = 'No sheet on the bench';
-        document.getElementById('gps-goal').textContent = 'Create or promote a sheet in the Flat File Vault.';
-        document.getElementById('gps-slot-row').innerHTML = `<button class="btn btn-sm" onclick="enterArchitectMode('vault')">Open the Vault</button>`;
-        document.getElementById('gps-phase-rail').innerHTML = '';
-        document.getElementById('gps-track-chips').innerHTML = '';
-        document.getElementById('gps-anchor').innerHTML = '';
-        document.getElementById('front-rail').innerHTML = '';
-        return;
-    }
-    card.classList.remove('hidden');
-    const leaf = resolveCurrentLeaf(root);
-
-    // Slot badge + 1-click toggle to the other active sheet
-    const headliner = getHeadlinerProject();
-    const copilot = getCopilotProject();
-    const isHead = root.slotRole === 'headliner';
-    const other = isHead ? copilot : headliner;
-    document.getElementById('gps-slot-row').innerHTML = `
-        <span class="slot-badge ${isHead ? '' : 'copilot'}">${isHead ? 'Headliner Sheet' : 'Co-Pilot Sheet'}</span>
-        ${other ? `<button class="swap-pill" onclick="switchActiveRootSlot('${other.id}')" title="Switch to ${esc(other.title)}">⇄ ${isHead ? 'Co-Pilot' : 'Headliner'}: ${esc(other.title)}</button>` : ''}
-        ${root.deadline ? `<span class="mono text-xs text-muted">Target ${esc(root.deadline)}</span>` : ''}`;
-
-    document.getElementById('gps-title').textContent = root.title;
-    document.getElementById('gps-goal').textContent = root.goal || 'Set a North Star with the gear button.';
-    document.getElementById('gps-time').textContent = formatTimeCompact(getCumulativeTime(root.id));
-
-    const allTasks = [root, ...getAllDescendants(root.id)].flatMap(p => p.tasks || []);
-    const done = allTasks.filter(t => t.isCompleted).length;
-    const pct = allTasks.length ? Math.round((done / allTasks.length) * 100) : 0;
-    document.getElementById('gps-pct').textContent = `${pct}% · ${done}/${allTasks.length} cuts`;
-    document.getElementById('gps-bar').style.width = pct + '%';
-    document.getElementById('gps-track-label').textContent = `Active track: ${trackPathLabel(leaf)}`;
-
-    // Phase rail
-    const phases = getChildren(root.id);
-    const currentPhase = getPhaseOf(leaf);
-    const rail = document.getElementById('gps-phase-rail');
-    if (phases.length === 0) {
-        rail.innerHTML = `<span class="text-xs text-muted">Single-track sheet. Add phases on the Sectioncut Board when it grows.</span>`;
-    } else {
-        rail.innerHTML = phases.map((ph, i) => {
-            const phTasks = [ph, ...getAllDescendants(ph.id)].flatMap(p => p.tasks || []);
-            const isDone = !!ph.completedAt || (phTasks.length > 0 && phTasks.every(t => t.isCompleted));
-            const isCurrent = currentPhase && currentPhase.id === ph.id;
-            const cls = isCurrent ? 'current' : (isDone ? 'done' : 'upcoming');
-            const mark = isCurrent ? '●' : (isDone ? '✓' : '');
-            return `${i > 0 ? '<span class="phase-link"></span>' : ''}<button class="phase-node ${cls}" onclick="selectPhase('${ph.id}')" title="${esc(ph.title)}"><span>${phaseIndexLabel(i)}</span><span>${esc(ph.title)} ${mark}</span></button>`;
-        }).join('');
-    }
-
-    // Track chips within the current phase
-    const chips = document.getElementById('gps-track-chips');
-    const phaseLeaves = currentPhase ? getLeafProjects(currentPhase.id).filter(l => l.id !== currentPhase.id) : [];
-    chips.innerHTML = phaseLeaves.length > 1 ? phaseLeaves.map(l => {
-        const left = (l.tasks || []).filter(t => !t.isCompleted).length;
-        return `<button class="track-chip ${l.id === leaf.id ? 'is-active' : ''}" onclick="selectProject('${l.id}')">${esc(l.title)} <span class="mono">${left}</span></button>`;
-    }).join('') : '';
-
-    renderAnchor(root);
-    renderFrontRail(root.id);
+function getActiveRoot() {
+    const root = getRootProject(getActiveProject());
+    return root && !root.isParked && !root.completedAt ? root : null;
 }
 
-function renderAnchor(root) {
-    const mount = document.getElementById('gps-anchor');
-    if (!mount) return;
-    root = root || getRootProject(getActiveProject());
-    if (!root) { mount.innerHTML = ''; return; }
-    let html = '';
+// Pinned tasks first, then whatever comes next in the project. Never the current one.
+function getNextUp(root, max = 3) {
+    const current = getActiveTask();
+    const picked = getOnDeckTasksForRoot(root.id);
+    const list = getActiveProject();
+    const scope = projectScope(root.id);
+    const at = Math.max(0, scope.indexOf(list));
+    [...scope.slice(at), ...scope.slice(0, at)].forEach(p => openTasksIn(p).forEach(t => {
+        if (!picked.some(e => e.task.id === t.id)) picked.push({ task: t, project: p });
+    }));
+    return picked.filter(e => !current || e.task.id !== current.id).slice(0, max);
+}
 
-    const live = appState.liveSession;
-    if (live && live.deviceId !== DEVICE_ID && Date.now() - live.startedAt < MAX_SESSION_SEC * 1000) {
-        const since = new Date(live.startedAt);
-        html += `<div class="live-elsewhere"><span class="pulse-dot"></span>In flow on your ${esc(live.deviceLabel || 'other device')} since ${String(since.getHours()).padStart(2, '0')}:${String(since.getMinutes()).padStart(2, '0')}: “${esc(live.taskTitle)}”</div>`;
-    }
+function renderOperator() {
+    const root = getActiveRoot();
+    const task = root ? getActiveTask() : null;
+    const hasTask = !!task && !task.isCompleted;
+    document.getElementById('start-card').classList.toggle('hidden', hasTask);
+    document.getElementById('bench-card').classList.toggle('hidden', !hasTask);
+    document.getElementById('details-card').classList.toggle('hidden', !hasTask);
+    if (!hasTask) { renderStartCard(root); return; }
 
-    const task = getActiveTask();
-    if (task && task.lastParkedContext && !task.isCompleted) {
-        const ctx = task.lastParkedContext;
-        html += `
-            <div class="anchor-strip">
-                <div class="min-w-0 space-y-1">
-                    <div class="anchor-kv truncate"><b>Stopped at</b>${esc(ctx.whereStopped)}</div>
-                    <div class="anchor-kv truncate"><b>Next 60s</b>${esc(ctx.next60sAction)}</div>
-                    ${ctx.parkedAt ? `<div class="mono text-[10px] text-muted">Left ${formatRelativeTimeAgo(ctx.parkedAt)}</div>` : ''}
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button class="btn btn-ghost btn-sm" onclick="dismissLaunchpad()">Clear</button>
-                    <button class="btn btn-ink" onclick="executeLaunchpadResume()"><i data-lucide="play" class="w-3.5 h-3.5"></i> Resume Spark</button>
-                </div>
+    const list = getActiveProject();
+    document.getElementById('bench-project').textContent = list.id === root.id ? root.title : `${root.title} · ${list.title}`;
+    document.getElementById('stage-title').textContent = task.title;
+    const kind = getTaskReadiness(task);
+    const tag = document.getElementById('stage-tag');
+    tag.className = `tag tag-${kind} ${kind === 'slice' ? 'hidden' : ''}`;
+    tag.textContent = READINESS_LABEL[kind];
+
+    document.getElementById('btn-start').innerHTML = startButtonHTML(task);
+
+    renderLeftOff();
+    renderToday();
+    renderDetails(root, task);
+}
+
+function startButtonHTML(task) {
+    const [icon, text] = isPlaying ? ['pause', 'Pause']
+        : getTaskReadiness(task) === 'boulder' ? ['scissors', L.sliceIt]
+        : ['play', task && task.actualTime > 0 ? 'Resume' : 'Start'];
+    return `<i data-lucide="${icon}" class="w-5 h-5"></i> ${text}`;
+}
+
+function renderStartCard(root) {
+    const card = document.getElementById('start-card');
+    const total = root ? projectStats(root).total : 0;
+    if (root && total > 0) {
+        card.innerHTML = `
+            <span class="mini-stamp">All done</span>
+            <h1 class="start-title">Every task in ${esc(root.title)} is finished</h1>
+            <p class="start-text">Add the next task, or mark the whole project as finished.</p>
+            <div class="start-actions">
+                <button class="btn btn-cut btn-xl" onclick="openStart('task')"><i data-lucide="plus" class="w-5 h-5"></i> Add a task</button>
+                <button class="btn btn-lg" onclick="finishProject('${root.id}')">Mark project finished</button>
             </div>`;
-        mount.innerHTML = html;
         return;
     }
+    const parked = getParkedRootProjects().length;
+    card.innerHTML = `
+        <h1 class="start-title">${root ? `What's the first task for ${esc(root.title)}?` : 'What would you like to work on?'}</h1>
+        <p class="start-text">${root ? 'One small task is enough to begin.' : 'Name a project and one small task. You can plan the rest later.'}</p>
+        <div class="start-actions">
+            <button class="btn btn-cut btn-xl" onclick="openStart('${root ? 'task' : 'project'}')">Start here <i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+            ${!root && parked ? `<button class="btn btn-lg" onclick="enterArchitectMode('parked')">Pick up a parked project (${parked})</button>` : ''}
+        </div>`;
+}
 
-    const scope = new Set([root.id, ...getAllDescendants(root.id).map(d => d.id)]);
-    const logs = (appState.sessionLogs || []).filter(l => scope.has(l.projectId)).sort((a, b) => new Date(b.endedAt) - new Date(a.endedAt));
-    const lastSession = logs.find(l => l.kind === 'session');
-    const lastEntry = logs[0];
-    if (lastSession) {
-        const completedAfter = logs.find(l => l.taskId === lastSession.taskId && (l.completedTask || l.kind === 'complete'));
-        const verb = completedAfter ? `Completed “${esc(lastSession.taskTitle)}”` : `Worked on “${esc(lastSession.taskTitle)}”`;
-        html += `<div class="anchor-kv"><b>Last session</b>${formatRelativeTimeAgo(lastSession.endedAt)}: <span class="mono">${formatTimeHuman(lastSession.durationSeconds)}</span> on ${esc(lastSession.projectTitle)} — ${verb}</div>`;
-        if (lastEntry && lastEntry !== lastSession && lastEntry.kind === 'complete' && lastEntry.taskId !== lastSession.taskId) {
-            html += `<div class="anchor-kv mt-1"><b>Last tally</b>${formatRelativeTimeAgo(lastEntry.endedAt)}: “${esc(lastEntry.taskTitle)}”</div>`;
-        }
-    } else if (lastEntry) {
-        html += `<div class="anchor-kv"><b>Last tally</b>${formatRelativeTimeAgo(lastEntry.endedAt)}: Completed “${esc(lastEntry.taskTitle)}” on ${esc(lastEntry.projectTitle)}</div>`;
-    } else {
-        html += `<div class="anchor-kv"><b>Fresh sheet</b>Pick one small cut on the Front Rail and press the dial when ready.</div>`;
+// One line, only when there is something to pick up again.
+function renderLeftOff() {
+    const mount = document.getElementById('left-off');
+    const task = getActiveTask();
+    const live = appState.liveSession;
+    let html = '';
+    if (live && live.deviceId !== DEVICE_ID && Date.now() - live.startedAt < MAX_SESSION_SEC * 1000) {
+        const since = new Date(live.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        html += `<div class="left-off"><span class="pulse-dot"></span><span class="left-off-text">Already running on your ${esc(live.deviceLabel || 'other device')} since ${since}: ${esc(live.taskTitle)}</span></div>`;
+    }
+    const note = task && !isPlaying ? task.lastParkedContext : null;
+    if (note && (note.whereStopped || note.next60sAction)) {
+        const text = [note.whereStopped, note.next60sAction ? `Next: ${note.next60sAction}` : ''].filter(Boolean).join(' · ');
+        html += `
+            <div class="left-off" title="${esc(text)}">
+                <b>Where I left off</b><span class="left-off-text">${esc(text)}</span>
+                <button class="btn-icon" onclick="dismissLeftOff()" aria-label="Clear this note" title="Clear this note"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+            </div>`;
     }
     mount.innerHTML = html;
 }
 
-function renderFrontRail(rootId) {
-    const list = document.getElementById('front-rail');
-    const onDeck = getOnDeckTasksForRoot(rootId);
-    document.getElementById('rail-count').textContent = `${onDeck.length}/3`;
-    const active = getActiveTask();
-    let html = '';
-    for (let i = 0; i < 3; i++) {
-        const e = onDeck[i];
-        if (e) {
-            const isCurrent = active && active.id === e.task.id;
-            html += `
-                <div class="rail-card ${isCurrent ? 'is-active' : ''}" role="button" tabindex="0" onclick="activateOnDeckSlice('${e.project.id}', '${e.task.id}')" onkeydown="if(event.key==='Enter'){activateOnDeckSlice('${e.project.id}', '${e.task.id}')}">
-                    <button class="rail-unpin" onclick="toggleTaskOnDeck('${e.project.id}', '${e.task.id}', event)" title="Unpin from the Front Rail" aria-label="Unpin">★</button>
-                    <span class="rail-index">${isCurrent ? '● ON THE DIAL' : 'CUT ' + phaseIndexLabel(i)}</span>
-                    <span class="rail-title">${esc(e.task.title)}</span>
-                    <span class="flex items-center gap-2 min-w-0">${readinessTagHTML(e.task, true)}<span class="rail-meta">${esc(e.project.title)}</span></span>
-                </div>`;
-        } else {
-            html += `
-                <button class="rail-card rail-empty" onclick="enterArchitectMode('board')">
-                    <span class="rail-index">SLOT ${phaseIndexLabel(i)}</span>
-                    <span class="text-xs">Pin a cut with ★ on the board or track</span>
-                </button>`;
-        }
-    }
-    list.innerHTML = html;
+function dismissLeftOff() {
+    const task = getActiveTask();
+    if (task) { task.lastParkedContext = null; saveStateLocally(); }
+    renderApp();
 }
 
-function activateOnDeckSlice(projectId, taskId) {
+function renderToday() {
+    const today = getLocalFormattedDate();
+    let sec = 0;
+    (appState.sessionLogs || []).forEach(l => {
+        if (l.kind === 'session' && getLocalFormattedDate(new Date(l.endedAt)) === today) sec += l.durationSeconds || 0;
+    });
+    const done = allProjects().flatMap(p => p.tasks || [])
+        .filter(t => t.isCompleted && t.completionDate && getLocalFormattedDate(new Date(t.completionDate)) === today).length;
+    const parts = [];
+    if (done) parts.push(`${done} task${done === 1 ? '' : 's'} done`);
+    if (sec >= 60) parts.push(formatTimeHuman(sec));
+    document.getElementById('today-line').textContent = parts.length ? `Today: ${parts.join(' · ')}` : '';
+}
+
+function activateTask(projectId, taskId) {
     const p = findProject(projectId);
     if (!p) return;
-    if (isPlaying && !(appState.activeTimerSession.taskId === taskId)) pauseTimer({});
+    if (isPlaying && appState.activeTimerSession.taskId !== taskId) pauseTimer({});
     appState.activeProjectId = projectId;
     p.activeTaskId = taskId;
     const root = getRootProject(p);
@@ -709,179 +629,158 @@ function activateOnDeckSlice(projectId, taskId) {
     if (root && phase) root.activePhaseId = phase.id;
     saveStateLocally();
     renderApp();
+    document.getElementById('view-operator').scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function toggleTaskOnDeck(projectId, taskId, e) {
     if (e) e.stopPropagation();
     const p = findProject(projectId);
-    const t = p ? (p.tasks || []).find(x => x.id === taskId) : null;
+    const t = findTask(projectId, taskId);
     if (!t) return;
-    if (t.isOnDeck) {
-        t.isOnDeck = false;
-    } else {
-        const root = getRootProject(p);
-        if (root && getOnDeckTasksForRoot(root.id).length >= 3) {
-            UI.toast('The Front Rail holds 3 cuts. Tally or unpin one first.', { tone: 'warn' });
-            return;
-        }
-        t.isOnDeck = true;
+    if (!t.isOnDeck && getOnDeckTasksForRoot(getRootProject(p).id).length >= 3) {
+        UI.toast('Next up holds 3 tasks. Finish or remove one first.', { tone: 'warn' });
+        return;
     }
+    t.isOnDeck = !t.isOnDeck;
     saveStateLocally();
     renderApp();
 }
 
-function switchActiveRootSlot(rootId) {
-    if (isPlaying) pauseTimer({});
+function switchToProject(rootId) {
     const root = findProject(rootId);
     if (!root) return;
-    const leaves = getLeafProjects(rootId);
-    const phase = findProject(root.activePhaseId);
-    const target = (phase && leaves.find(l => l.id === phase.id || getPhaseOf(l) === phase)) || leaves.find(l => l.activeTaskId) || leaves[0] || root;
-    appState.activeProjectId = target.id;
-    saveStateLocally();
-    renderApp();
-}
-
-function selectPhase(phaseId) {
-    const phase = findProject(phaseId);
-    if (!phase) return;
-    const leaves = getLeafProjects(phaseId);
-    const target = leaves.find(l => (l.tasks || []).some(t => !t.isCompleted)) || leaves[0] || phase;
-    selectProject(target.id);
-}
-
-function selectProject(projectId) {
-    const proj = findProject(projectId);
-    if (!proj) return;
-    if (isPlaying && appState.activeTimerSession.projectId !== projectId) pauseTimer({});
-    appState.activeProjectId = projectId;
-    const root = getRootProject(proj);
-    const phase = getPhaseOf(proj);
-    if (root && phase) root.activePhaseId = phase.id;
-    if (!proj.activeTaskId) {
-        const next = (proj.tasks || []).find(t => !t.isCompleted);
-        proj.activeTaskId = next ? next.id : null;
-    }
+    if (isPlaying) pauseTimer({});
+    appState.activeProjectId = rootId;
     saveStateLocally();
     renderApp();
 }
 
 // ============================================================================
-// 7. ACTIVE DRAFTING STAGE
+// 7. DETAILS DRAWER (next up, this task, this project)
 // ============================================================================
 
-function renderStage() {
-    const task = getActiveTask();
-    const proj = getActiveProject();
-    const tag = document.getElementById('stage-tag');
-    const title = document.getElementById('stage-title');
-    const trackLbl = document.getElementById('stage-track');
-    const sliceBtn = document.getElementById('btn-slice');
-    const tallyBtn = document.getElementById('btn-tally');
+function toggleDetails() {
+    appState.detailsOpen = !appState.detailsOpen;
+    saveStateLocally({ silent: true });
+    renderApp();
+}
 
-    if (task) {
-        const r = getTaskReadiness(task);
-        tag.className = `tag tag-${r}`;
-        tag.textContent = READINESS_LABEL[r];
-        title.textContent = task.title;
-        trackLbl.textContent = trackPathLabel(proj);
-    } else {
-        tag.className = 'tag tag-quiet';
-        tag.textContent = 'No cut';
-        title.textContent = 'Pick or add a cut below to start';
-        trackLbl.textContent = proj ? trackPathLabel(proj) : '';
-    }
-    sliceBtn.disabled = !task || task.isCompleted;
-    tallyBtn.disabled = !task || task.isCompleted;
+function renderDetails(root, task) {
+    const open = !!appState.detailsOpen;
+    document.getElementById('details-toggle').setAttribute('aria-expanded', String(open));
+    document.getElementById('details-body').classList.toggle('hidden', !open);
+    if (!open) return;
 
-    // Spec drawer: hidden by default unless the cut has saved notes.
-    if (specDrawerState.taskId !== (task ? task.id : null)) {
-        specDrawerState = { taskId: task ? task.id : null, open: !!(task && task.notes && task.notes.trim()) };
-    }
-    applySpecDrawer();
-    const notes = document.getElementById('spec-notes');
-    const readiness = document.getElementById('spec-readiness');
-    const box = document.getElementById('spec-box');
-    const date = document.getElementById('spec-date');
-    [notes, readiness, box, date].forEach(el => { el.disabled = !task || task.isCompleted; });
-    if (task) {
-        if (document.activeElement !== notes) notes.value = task.notes || '';
-        readiness.value = getTaskReadiness(task);
-        if (document.activeElement !== box) box.value = task.estimatedTime > 0 ? Math.round(task.estimatedTime / 60) : '';
-        if (document.activeElement !== date) date.value = task.deadline || '';
-    } else {
-        notes.value = ''; box.value = ''; date.value = '';
-    }
+    const next = getNextUp(root);
+    document.getElementById('next-up').innerHTML = next.length === 0
+        ? `<p class="text-xs text-muted sm:col-span-3">This is the last open task in the project.</p>`
+        : next.map(e => `
+            <button class="rail-card" onclick="activateTask('${e.project.id}', '${e.task.id}')" title="Switch to this task">
+                <span class="rail-title">${e.task.isOnDeck ? '<span class="text-ochre">★</span> ' : ''}${esc(e.task.title)}</span>
+                <span class="rail-meta">${esc(e.project.id === root.id ? root.title : e.project.title)}</span>
+            </button>`).join('');
 
+    const values = {
+        'spec-notes': task.notes || '',
+        'spec-readiness': getTaskReadiness(task),
+        'spec-box': task.estimatedTime > 0 ? Math.round(task.estimatedTime / 60) : '',
+        'spec-date': task.deadline || ''
+    };
+    Object.keys(values).forEach(id => {
+        const el = document.getElementById(id);
+        if (document.activeElement !== el) el.value = values[id];
+    });
     renderMicroSteps(task);
-    updateDials();
+    renderProjectDetails(root);
 }
 
-function toggleSpecDrawer() {
-    specDrawerState.open = !specDrawerState.open;
-    applySpecDrawer();
+function renderProjectDetails(root) {
+    const st = projectStats(root);
+    const pct = st.total ? Math.round(st.done / st.total * 100) : 0;
+    const phases = getChildren(root.id);
+    const current = getPhaseOf(getActiveProject());
+    const at = current ? phases.indexOf(current) + 1 : 0;
+    const other = getActiveRootProjects().find(p => p.id !== root.id);
+    const last = lastWorkedLine(root);
+    document.getElementById('project-details').innerHTML = `
+        <div class="flex items-baseline justify-between gap-3">
+            <span class="text-sm font-semibold text-ink truncate">${esc(root.title)}</span>
+            <span class="mono text-xs text-muted shrink-0">${st.done} of ${st.total} tasks · ${formatTimeHuman(st.sec)}</span>
+        </div>
+        <div class="progress-rule mt-2"><div class="progress-fill" style="width:${pct}%"></div></div>
+        ${root.goal ? `<p class="text-xs text-ink2 mt-2"><b>${L.goal}:</b> ${esc(root.goal)}</p>` : ''}
+        ${at ? `<p class="text-xs text-ink2 mt-1"><b>${L.phase} ${at} of ${phases.length}:</b> ${esc(current.title)}</p>` : ''}
+        ${last ? `<p class="text-xs text-ink2 mt-1"><b>Last time:</b> ${last}</p>` : ''}
+        <div class="flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-sm" onclick="enterArchitectMode('plan')">Open the plan</button>
+            <button class="btn btn-sm" onclick="openProjectSettingsModal('${root.id}')">Project settings</button>
+            ${other ? `<button class="btn btn-sm" onclick="switchToProject('${other.id}')"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Switch to ${esc(other.title)}</button>` : ''}
+        </div>`;
 }
 
-function applySpecDrawer() {
-    document.getElementById('spec-drawer').classList.toggle('hidden', !specDrawerState.open);
-    document.getElementById('spec-toggle').setAttribute('aria-expanded', String(specDrawerState.open));
+function lastWorkedLine(root) {
+    const ids = new Set(projectScope(root.id).map(p => p.id));
+    const last = (appState.sessionLogs || []).filter(l => l.kind === 'session' && ids.has(l.projectId))
+        .reduce((a, l) => (!a || l.endedAt > a.endedAt ? l : a), null);
+    return last ? `${formatTimeHuman(last.durationSeconds)} on ${esc(last.taskTitle)}, ${formatRelativeTimeAgo(last.endedAt)}` : '';
 }
 
 function changeActiveTaskReadiness(newType) {
     const task = getActiveTask();
     if (!task) return;
-    task.readiness = READINESS_IDS.includes(newType) ? newType : 'slice';
-    if (task.readiness === 'spike' && !task.estimatedTime) task.estimatedTime = 20 * 60;
-    if (task.readiness === 'boulder' && isPlaying && appState.activeTimerSession.taskId === task.id) pauseTimer({});
+    setTaskReadiness(task, newType);
     saveStateLocally();
     renderApp();
 }
 
-function handleActiveTaskEstimateChange(val) {
-    const task = getActiveTask();
-    if (!task || task.isCompleted) return;
+function setTaskReadiness(task, type) {
+    task.readiness = READINESS_IDS.includes(type) ? type : 'slice';
+    if (task.readiness === 'spike' && !task.estimatedTime) task.estimatedTime = 20 * 60;
+    if (task.readiness === 'boulder' && isPlaying && appState.activeTimerSession.taskId === task.id) pauseTimer({});
+}
+
+function setTaskMinutes(task, val) {
     const mins = val === '' ? 0 : parseInt(val, 10);
     if (isNaN(mins) || mins < 0) return;
     task.estimatedTime = Math.min(999, mins) * 60;
     saveStateLocally();
+}
+
+function handleActiveTaskEstimateChange(val) {
+    const task = getActiveTask();
+    if (!task) return;
+    setTaskMinutes(task, val);
     updateDials();
 }
 
 function renderMicroSteps(task) {
-    const list = document.getElementById('steps-list');
-    const summary = document.getElementById('steps-summary');
-    if (!task) { list.innerHTML = ''; summary.textContent = '0/0'; return; }
-    const steps = task.microSteps || [];
-    summary.textContent = `${steps.filter(s => s.isCompleted).length}/${steps.length}`;
-    list.innerHTML = steps.map(s => `
+    const steps = task ? task.microSteps || [] : [];
+    document.getElementById('steps-summary').textContent = steps.length ? `${steps.filter(s => s.isCompleted).length}/${steps.length}` : '';
+    document.getElementById('steps-list').innerHTML = steps.map(s => `
         <div class="step-row ${s.isCompleted ? 'done' : ''}">
             <label><input type="checkbox" class="check" ${s.isCompleted ? 'checked' : ''} onchange="toggleMicroStep('${s.id}')"><span class="truncate">${esc(s.title)}</span></label>
             <button class="btn-icon" style="width:24px;height:24px" onclick="deleteMicroStep('${s.id}')" aria-label="Remove step"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
         </div>`).join('');
 }
 
-function addPresetMicroStep(title, mins) {
-    const task = getActiveTask();
-    if (!task) { UI.toast('Pick a cut first.'); return; }
-    task.microSteps.push({ id: 'ms-' + generateId(), title: `${title} (${mins}m)`, isCompleted: false });
+function afterStepChange(task) {
     saveStateLocally();
     renderMicroSteps(task);
     renderStudioContent();
     safeCreateIcons();
 }
 
+function addMicroStep(title) {
+    const task = getActiveTask();
+    if (!task || !title) return;
+    task.microSteps.push({ id: 'ms-' + generateId(), title, isCompleted: false });
+    afterStepChange(task);
+}
+
 function addCustomMicroStep() {
     const input = document.getElementById('custom-step-input');
-    const val = input.value.trim();
-    const task = getActiveTask();
-    if (!val) return;
-    if (!task) { UI.toast('Pick a cut first.'); return; }
-    task.microSteps.push({ id: 'ms-' + generateId(), title: val, isCompleted: false });
+    addMicroStep(input.value.trim());
     input.value = '';
-    saveStateLocally();
-    renderMicroSteps(task);
-    renderStudioContent();
-    safeCreateIcons();
 }
 
 function toggleMicroStep(stepId) {
@@ -890,143 +789,154 @@ function toggleMicroStep(stepId) {
     if (!s) return;
     s.isCompleted = !s.isCompleted;
     if (s.isCompleted) playSound('tick');
-    saveStateLocally();
-    renderMicroSteps(task);
-    renderStudioContent();
-    safeCreateIcons();
+    afterStepChange(task);
 }
 
 function deleteMicroStep(stepId) {
     const task = getActiveTask();
     if (!task) return;
     task.microSteps = task.microSteps.filter(x => x.id !== stepId);
-    saveStateLocally();
-    renderMicroSteps(task);
-    renderStudioContent();
-    safeCreateIcons();
-}
-
-// ============================================================================
-// 8. CURRENT TRACK SHEET
-// ============================================================================
-
-function renderTasks() {
-    const p = getActiveProject();
-    const list = document.getElementById('track-list');
-    if (!p) { list.innerHTML = ''; return; }
-    document.getElementById('track-title').textContent = trackPathLabel(p);
-    const tasks = p.tasks || [];
-    const pending = tasks.filter(t => !t.isCompleted);
-    const done = tasks.filter(t => t.isCompleted);
-    document.getElementById('track-progress').textContent = `${done.length}/${tasks.length} tallied`;
-
-    list.innerHTML = pending.length === 0
-        ? `<div class="empty-note">This track is clear. Add a cut below, or pick another track on the phase rail.</div>`
-        : pending.map(t => {
-            const isCurrent = t.id === p.activeTaskId;
-            const meta = [
-                t.actualTime > 0 ? `logged ${formatTimeHuman(t.actualTime)}` : null,
-                t.estimatedTime > 0 ? `box ${Math.round(t.estimatedTime / 60)}m` : null,
-                t.deadline ? `due ${t.deadline}` : null,
-                t.lastParkedContext ? 'anchor set' : null
-            ].filter(Boolean).join(' · ');
-            return `
-            <div class="cut-row ${isCurrent ? 'is-active' : ''}" onclick="selectTask('${t.id}')">
-                <input type="checkbox" class="check" onclick="event.stopPropagation()" onchange="toggleTaskComplete('${t.id}', event)" aria-label="Tally ${esc(t.title)}">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 min-w-0">${readinessTagHTML(t, true)}<span class="cut-title">${esc(t.title)}</span></div>
-                    ${meta ? `<div class="cut-meta">${esc(meta)}</div>` : ''}
-                </div>
-                <div class="flex items-center shrink-0">
-                    <button class="btn-icon pin-btn ${t.isOnDeck ? 'is-pinned' : ''}" onclick="toggleTaskOnDeck('${p.id}', '${t.id}', event)" title="${t.isOnDeck ? 'Unpin from the Front Rail' : 'Pin to the Front Rail (max 3)'}" aria-label="Pin">★</button>
-                    <button class="btn-icon" onclick="event.stopPropagation(); openTaskSlicerModal('${p.id}', '${t.id}')" title="Slice It" aria-label="Slice"><i data-lucide="scissors" class="w-3.5 h-3.5"></i></button>
-                    <button class="btn-icon" onclick="deleteTask('${t.id}', event)" title="Delete cut" aria-label="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-            </div>`;
-        }).join('');
-
-    const wrap = document.getElementById('track-done-wrap');
-    wrap.classList.toggle('hidden', done.length === 0);
-    document.getElementById('track-done-label').textContent = `Tallied cuts (${done.length})`;
-    const doneList = document.getElementById('track-done-list');
-    doneList.classList.toggle('hidden', !appState.completedTasksDrawerOpen);
-    document.getElementById('track-done-toggle').setAttribute('aria-expanded', String(!!appState.completedTasksDrawerOpen));
-    doneList.innerHTML = done.map(t => `
-        <div class="cut-row is-done">
-            <input type="checkbox" class="check" checked onchange="toggleTaskComplete('${t.id}', event)" aria-label="Reopen ${esc(t.title)}">
-            <span class="cut-title flex-1">${esc(t.title)}</span>
-            <span class="mono text-[10px] text-muted">${formatTimeHuman(t.actualTime)}</span>
-        </div>`).join('');
+    afterStepChange(task);
 }
 
 function handleAddTask() {
     const input = document.getElementById('quick-add-input');
-    const type = document.getElementById('quick-add-type').value;
     const title = input.value.trim();
     const p = getActiveProject();
-    if (!title) { input.focus(); return; }
-    if (!p) { UI.toast('Create a sheet in the Vault first.'); return; }
-    const root = getRootProject(p);
-    const railFull = root ? getOnDeckTasksForRoot(root.id).length >= 3 : true;
-    const task = makeTask(title, { readiness: type, isOnDeck: !railFull });
-    p.tasks.push(task);
-    if (!p.activeTaskId || !(p.tasks.find(t => t.id === p.activeTaskId) || {}).id) p.activeTaskId = task.id;
+    if (!title || !p) { input.focus(); return; }
+    p.tasks.push(makeTask(title));
     input.value = '';
     saveStateLocally();
     renderApp();
+    UI.toast(`Added “${title}”`, { tone: 'ok' });
     input.focus();
 }
 
-function selectTask(taskId) {
-    const p = getActiveProject();
-    if (!p) return;
-    if (isPlaying && appState.activeTimerSession.taskId !== taskId) pauseTimer({});
-    p.activeTaskId = taskId;
-    saveStateLocally();
-    renderApp();
-}
-
-function toggleTaskComplete(taskId, e) {
-    if (e) e.stopPropagation();
-    const p = getActiveProject();
-    const task = p ? p.tasks.find(t => t.id === taskId) : null;
+function toggleTaskDone(projectId, taskId) {
+    const p = findProject(projectId);
+    const task = findTask(projectId, taskId);
     if (!task) return;
     if (!task.isCompleted) {
-        if (p.activeTaskId === taskId) { completeActiveTask(); return; }
         logCompletion(task, p);
         markTaskDone(task);
+        if (p.activeTaskId === taskId) p.activeTaskId = null;
         playSound('complete');
-        UI.toast(`Tallied: ${task.title}`, { tone: 'ok' });
     } else {
         task.isCompleted = false;
         task.completionDate = null;
-        if (!p.activeTaskId) p.activeTaskId = task.id;
     }
     saveStateLocally();
     renderApp();
 }
 
-async function deleteTask(taskId, e) {
-    if (e) e.stopPropagation();
-    const p = getActiveProject();
-    const task = p ? p.tasks.find(t => t.id === taskId) : null;
+async function deleteTask(projectId, taskId) {
+    const p = findProject(projectId);
+    const task = findTask(projectId, taskId);
     if (!task) return;
-    const ok = await UI.confirmAction({ title: 'Delete this cut?', body: `“${task.title}” and its starter steps will be removed. Logged session time stays in the Tally Ledger.`, confirmLabel: 'Delete cut', tone: 'alert' });
+    const ok = await UI.confirmAction({ title: 'Delete this task?', body: `“${task.title}” will be removed. Time you already logged stays in Progress.`, confirmLabel: 'Delete task', tone: 'alert' });
     if (!ok) return;
     if (isPlaying && appState.activeTimerSession.taskId === taskId) pauseTimer({});
     p.tasks = p.tasks.filter(t => t.id !== taskId);
-    if (p.activeTaskId === taskId) {
-        const next = p.tasks.find(t => !t.isCompleted);
-        p.activeTaskId = next ? next.id : null;
-    }
+    if (p.activeTaskId === taskId) p.activeTaskId = null;
     saveStateLocally();
     renderApp();
 }
 
-function toggleCompletedTasksDrawer() {
-    appState.completedTasksDrawerOpen = !appState.completedTasksDrawerOpen;
+// ============================================================================
+// 8. SOFT START (welcome tour and "Start here")
+// ============================================================================
+
+let welcomeStep = 0;
+let startMode = 'project';
+
+function openWelcome() {
+    showWelcomeStep(0);
+    UI.openModal('welcome-modal');
+}
+
+function showWelcomeStep(n) {
+    const screens = document.querySelectorAll('[data-welcome]');
+    welcomeStep = Math.max(0, Math.min(screens.length - 1, n));
+    screens.forEach((el, i) => el.classList.toggle('hidden', i !== welcomeStep));
+    document.querySelectorAll('[data-welcome-dot]').forEach((el, i) => el.classList.toggle('is-on', i === welcomeStep));
+    document.getElementById('welcome-back').classList.toggle('invisible', welcomeStep === 0);
+    const last = welcomeStep === screens.length - 1;
+    const empty = allProjects().length === 0;
+    document.getElementById('welcome-next').textContent = !last ? 'Next' : empty ? 'Start here' : 'Go to my task';
+    document.getElementById('welcome-example').classList.toggle('hidden', !(last && empty));
+}
+
+function nextWelcomeStep() {
+    if (welcomeStep < document.querySelectorAll('[data-welcome]').length - 1) { showWelcomeStep(welcomeStep + 1); return; }
+    closeWelcome();
+    enterOperatorMode();
+    if (allProjects().length === 0) openStart('project');
+}
+
+function closeWelcome() {
+    appState.welcomeSeen = true;
     saveStateLocally({ silent: true });
-    renderTasks();
+    UI.closeModal('welcome-modal');
+}
+
+function loadExampleProject() {
+    const sample = createSampleState();
+    appState.projects = sample.projects;
+    appState.activeProjectId = sample.activeProjectId;
+    appState.meta.pristine = true;   // an untouched example never competes with a cloud copy
+    closeWelcome();
+    enterOperatorMode();
+}
+
+// mode: 'project' (project + first task) or 'task' (first task of the current project)
+function openStart(mode) {
+    startMode = mode;
+    const isTask = mode === 'task';
+    document.getElementById('start-title').textContent = isTask ? 'Add a task' : 'Start a project';
+    document.getElementById('start-project-row').classList.toggle('hidden', isTask);
+    document.getElementById('start-project').value = '';
+    document.getElementById('start-task').value = '';
+    document.getElementById('start-error').classList.add('hidden');
+    UI.openModal('start-modal');
+    setTimeout(() => document.getElementById(isTask ? 'start-task' : 'start-project').focus(), 40);
+}
+
+function submitStart() {
+    const title = document.getElementById('start-project').value.trim();
+    const taskTitle = document.getElementById('start-task').value.trim();
+    const fail = (msg, id) => {
+        const err = document.getElementById('start-error');
+        err.textContent = msg;
+        err.classList.remove('hidden');
+        document.getElementById(id).focus();
+    };
+    if (startMode === 'project' && !title) { fail('Give the project a name.', 'start-project'); return; }
+    if (startMode === 'task' && !taskTitle) { fail('Type one small task.', 'start-task'); return; }
+    const proj = startMode === 'project' ? createProject(title) : getActiveProject();
+    if (!proj) return;
+    if (taskTitle) {
+        const task = makeTask(taskTitle);
+        proj.tasks.push(task);
+        proj.activeTaskId = task.id;
+    }
+    saveStateLocally();
+    UI.closeModal('start-modal');
+    if (startMode === 'project') {
+        TreeScopeEngine.switchProject(proj.id);
+        if (proj.isParked) UI.toast(`“${proj.title}” is parked, because you already have two active projects.`, { duration: 5000 });
+    }
+    if (taskTitle && !proj.isParked) enterOperatorMode();
+    else if (startMode === 'project' && currentMode === 'architect') switchView('plan');
+    else renderApp();
+}
+
+// New projects fill a free active slot, or wait in Parked when both are taken.
+function createProject(title) {
+    const role = !getHeadlinerProject() ? 'headliner' : (!getCopilotProject() ? 'copilot' : null);
+    const proj = makeProject(title, null, { slotRole: role, isParked: !role });
+    appState.projects.push(proj);
+    if (role) appState.activeProjectId = proj.id;
+    return proj;
 }
 
 // ============================================================================
@@ -1036,7 +946,7 @@ function toggleCompletedTasksDrawer() {
 function openTaskSlicerModal(projectId = null, taskId = null) {
     const p = projectId ? findProject(projectId) : getActiveProject();
     const t = p ? (taskId ? p.tasks.find(x => x.id === taskId) : (p.tasks || []).find(x => x.id === p.activeTaskId)) : null;
-    if (!p || !t) { UI.toast('Pick a cut to slice first.'); return; }
+    if (!p || !t) { UI.toast('Pick a task first.'); return; }
     activeSlicerTarget = { projectId: p.id, taskId: t.id };
     document.getElementById('slicer-target').textContent = t.title;
     [1, 2, 3, 4].forEach(i => { document.getElementById(`slice-input-${i}`).value = ''; });
@@ -1056,7 +966,7 @@ function convertSlicerTargetToSpike() {
         t.readiness = 'spike';
         if (!t.estimatedTime) t.estimatedTime = 20 * 60;
         saveStateLocally();
-        UI.toast('Now a 20-minute Spike. The only goal is clarity.', { tone: 'ok' });
+        UI.toast(`Now a ${L.spike}. The only goal is to find out how to begin.`, { tone: 'ok' });
     }
     closeTaskSlicerModal();
     renderApp();
@@ -1070,7 +980,7 @@ function confirmTaskSlice() {
     const titles = [1, 2, 3, 4].map(i => document.getElementById(`slice-input-${i}`).value.trim()).filter(Boolean);
     if (titles.length < 2) {
         const err = document.getElementById('slicer-error');
-        err.textContent = 'Write at least 2 smaller cuts, or make it a 20-minute Spike instead.';
+        err.textContent = 'Write at least 2 smaller tasks.';
         err.classList.remove('hidden');
         return;
     }
@@ -1089,120 +999,68 @@ function confirmTaskSlice() {
     appState.activeProjectId = p.id;
     saveStateLocally();
     closeTaskSlicerModal();
-    UI.toast(`Sliced into ${cuts.length} Ready Cuts`, { tone: 'ok' });
+    UI.toast(`Split into ${cuts.length} smaller tasks`, { tone: 'ok' });
     renderApp();
 }
 
 // ============================================================================
-// 10. FLAT FILE VAULT (1 HEADLINER + 1 CO-PILOT)
+// 10. ACTIVE, PARKED AND FINISHED PROJECTS (two active at most)
 // ============================================================================
 
-function sheetStats(proj) {
-    const tasks = [proj, ...getAllDescendants(proj.id)].flatMap(x => x.tasks || []);
+function projectStats(proj) {
+    const tasks = projectScope(proj.id).flatMap(x => x.tasks || []);
     return { total: tasks.length, done: tasks.filter(t => t.isCompleted).length, sec: getCumulativeTime(proj.id) };
 }
 
-function renderProjectVault() {
-    enforceProjectSlotLimits();
-    updateSprintCycleUI();
-    const headliner = getHeadlinerProject();
-    const copilot = getCopilotProject();
+function roleName(role) { return role === 'headliner' ? L.mainProject : L.sideProject; }
+
+function renderParkedView() {
     const parked = getParkedRootProjects();
-    const completed = getCompletedRootProjects();
+    const finished = getCompletedRootProjects();
+    document.getElementById('parked-count').textContent = parked.length;
+    document.getElementById('finished-count').textContent = finished.length;
 
-    const slotHTML = (proj, role) => {
-        if (!proj) {
-            return `<div class="empty-note">No ${role === 'headliner' ? 'Headliner' : 'Co-Pilot'} Sheet. Create one above or promote one from the Flat File.</div>`;
-        }
-        const st = sheetStats(proj);
-        return `
-            <div class="space-y-3">
-                <div>
-                    <h3 class="text-base font-semibold text-ink">${esc(proj.title)}</h3>
-                    <p class="text-xs text-ink2 mt-0.5">${esc(proj.goal || 'No North Star yet.')}</p>
-                </div>
-                <div class="mono text-xs text-muted flex flex-wrap gap-x-3">
-                    <span>${st.done}/${st.total} cuts</span><span>${formatTimeCompact(st.sec)}</span>${proj.deadline ? `<span>due ${esc(proj.deadline)}</span>` : ''}
-                </div>
-                <div class="progress-rule"><div class="progress-fill" style="width:${st.total ? Math.round(st.done / st.total * 100) : 0}%"></div></div>
-                <div class="flex flex-wrap gap-1.5 pt-1">
-                    <button class="btn btn-cut btn-sm" onclick="switchActiveRootSlot('${proj.id}'); enterOperatorMode();">To the bench</button>
-                    <button class="btn btn-sm" onclick="TreeScopeEngine.switchProject('${proj.id}'); switchView('board');">Board</button>
-                    <button class="btn btn-sm" onclick="parkRootProject('${proj.id}')">File it</button>
-                    <button class="btn btn-sm" onclick="finishSheet('${proj.id}')">As-Built</button>
-                    ${headliner && copilot ? `<button class="btn btn-ghost btn-sm" onclick="swapSlotRoles()" title="Swap Headliner and Co-Pilot">⇄ Swap slots</button>` : ''}
-                </div>
-            </div>`;
-    };
-
-    document.getElementById('vault-headliner').innerHTML = slotHTML(headliner, 'headliner');
-    document.getElementById('vault-copilot').innerHTML = slotHTML(copilot, 'copilot');
-    document.getElementById('vault-parked-count').textContent = parked.length;
-    document.getElementById('vault-done-count').textContent = completed.length;
-
-    document.getElementById('vault-parked').innerHTML = parked.length === 0
-        ? `<p class="text-xs text-muted py-3">The Flat File is empty. New sheets land here when both slots are taken.</p>`
+    document.getElementById('parked-list').innerHTML = parked.length === 0
+        ? `<p class="text-xs text-muted py-3">Nothing parked. Set a project aside from Plan, under More.</p>`
         : parked.map(p => {
-            const st = sheetStats(p);
+            const st = projectStats(p);
             return `
             <div class="row-line">
                 <div class="min-w-0">
                     <div class="text-sm font-semibold text-ink truncate">${esc(p.title)}</div>
-                    <div class="mono text-[11px] text-muted truncate">${st.done}/${st.total} cuts · ${formatTimeHuman(st.sec)}${p.goal ? ' · ' + esc(p.goal) : ''}</div>
+                    <div class="text-xs text-muted truncate">${st.done} of ${st.total} tasks done${st.sec ? ' · ' + formatTimeHuman(st.sec) : ''}</div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button class="btn btn-sm" onclick="promoteToSlot('${p.id}', 'headliner')">→ Headliner</button>
-                    <button class="btn btn-sm" onclick="promoteToSlot('${p.id}', 'copilot')">→ Co-Pilot</button>
-                    <button class="btn-icon" onclick="deleteProject('${p.id}')" title="Delete sheet" aria-label="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    <button class="btn btn-sm" onclick="bringBackProject('${p.id}')">Bring back</button>
+                    <button class="btn-icon" onclick="deleteProject('${p.id}')" title="Delete project" aria-label="Delete project"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
             </div>`;
         }).join('');
 
-    document.getElementById('vault-done').innerHTML = completed.length === 0
-        ? `<p class="text-xs text-muted py-3">No As-Built sheets yet.</p>`
-        : completed.map(p => `
+    document.getElementById('finished-list').innerHTML = finished.length === 0
+        ? `<p class="text-xs text-muted py-3">Finished projects will collect here.</p>`
+        : finished.map(p => `
             <div class="row-line">
-                <div class="min-w-0 flex items-center gap-3">
-                    <span class="mini-stamp">As-Built</span>
-                    <div class="min-w-0">
-                        <div class="text-sm font-semibold text-ink truncate">${esc(p.title)}</div>
-                        <div class="mono text-[11px] text-muted">${p.completedAt ? getLocalFormattedDate(new Date(p.completedAt)) : ''} · ${formatTimeHuman(getCumulativeTime(p.id))}</div>
-                    </div>
+                <div class="min-w-0">
+                    <div class="text-sm font-semibold text-ink truncate">${esc(p.title)}</div>
+                    <div class="text-xs text-muted">Finished ${getLocalFormattedDate(new Date(p.completedAt))} · ${formatTimeHuman(getCumulativeTime(p.id))}</div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button class="btn btn-sm" onclick="openProjectRetrospective('${p.id}')">As-Built Sheet</button>
+                    <button class="btn btn-sm" onclick="openProjectRetrospective('${p.id}')">Summary</button>
                     <button class="btn btn-ghost btn-sm" onclick="toggleCompleteProject('${p.id}')">Reopen</button>
                 </div>
             </div>`).join('');
-    safeCreateIcons();
-}
-
-function createNewProject() {
-    const input = document.getElementById('new-sheet-input');
-    const title = input ? input.value.trim() : '';
-    if (!title) { if (input) input.focus(); UI.toast('Give the new sheet a title.'); return; }
-    const headliner = getHeadlinerProject();
-    const copilot = getCopilotProject();
-    const role = !headliner ? 'headliner' : (!copilot ? 'copilot' : null);
-    const proj = makeProject(title, null, { slotRole: role, isParked: !role });
-    appState.projects.push(proj);
-    if (role) appState.activeProjectId = proj.id;
-    input.value = '';
-    enforceProjectSlotLimits();
-    saveStateLocally();
-    UI.toast(role ? `“${title}” is your ${role === 'headliner' ? 'Headliner' : 'Co-Pilot'} Sheet` : `“${title}” filed in the Flat File (both slots are occupied)`, { tone: 'ok', duration: 4200 });
-    renderApp();
 }
 
 function parkRootProject(rootId) {
     const p = findProject(rootId);
     if (!p) return;
-    if (isPlaying && getRootProject(findProject(appState.activeTimerSession.projectId)) === p) pauseTimer({});
     p.isParked = true;
     p.slotRole = null;
     enforceProjectSlotLimits();
     saveStateLocally();
-    UI.toast(`Filed “${p.title}” in the Flat File`);
+    UI.toast(`Parked “${p.title}”`);
+    TreeScopeEngine.activeProjectId = null;
     renderApp();
 }
 
@@ -1213,43 +1071,51 @@ function swapSlotRoles() {
     h.slotRole = 'copilot';
     c.slotRole = 'headliner';
     saveStateLocally();
+    UI.toast(`“${c.title}” is now the ${L.mainProject}`, { tone: 'ok' });
     renderApp();
 }
 
-function promoteToSlot(rootId, role) {
+async function bringBackProject(rootId) {
     const incoming = findProject(rootId);
     if (!incoming) return;
-    const occupant = role === 'headliner' ? getHeadlinerProject() : getCopilotProject();
-    if (occupant && occupant.id !== incoming.id) {
-        pendingSwap = { incomingId: incoming.id, role, outgoingId: occupant.id };
-        document.getElementById('swap-title').textContent = `Swap in “${incoming.title}”`;
-        document.getElementById('swap-body').textContent = `“${occupant.title}” leaves the ${role === 'headliner' ? 'Headliner' : 'Co-Pilot'} slot and goes into the Flat File. Leave yourself a breadcrumb so restarting it later is easy.`;
-        document.getElementById('swap-breadcrumb').value = '';
-        UI.openModal('swap-modal');
-        return;
-    }
-    applyPromotion(incoming, role);
+    const h = getHeadlinerProject();
+    const c = getCopilotProject();
+    if (!h || !c) { applyPromotion(incoming, h ? 'copilot' : 'headliner'); return; }
+    const role = await UI.choose({
+        label: 'Two projects are already active',
+        title: `Which one should “${incoming.title}” replace?`,
+        body: 'The one you pick is parked with all its tasks. You can bring it back any time.',
+        options: [
+            { value: 'copilot', label: c.title, detail: roleName('copilot') },
+            { value: 'headliner', label: h.title, detail: roleName('headliner') }
+        ],
+        cancelLabel: 'Cancel'
+    });
+    if (!role) return;
+    pendingSwap = { incomingId: incoming.id, role, outgoingId: (role === 'headliner' ? h : c).id };
+    document.getElementById('swap-title').textContent = `Park “${findProject(pendingSwap.outgoingId).title}”`;
+    document.getElementById('swap-breadcrumb').value = '';
+    UI.openModal('swap-modal');
 }
 
 function confirmSwap() {
     if (!pendingSwap) { UI.closeModal('swap-modal'); return; }
-    const incoming = findProject(pendingSwap.incomingId);
-    const outgoing = findProject(pendingSwap.outgoingId);
+    const { incomingId, outgoingId, role } = pendingSwap;
+    pendingSwap = null;
+    const incoming = findProject(incomingId);
+    const outgoing = findProject(outgoingId);
     const note = document.getElementById('swap-breadcrumb').value.trim();
     if (outgoing) {
-        if (isPlaying && getRootProject(findProject(appState.activeTimerSession.projectId)) === outgoing) pauseTimer({});
         if (note) {
-            const leaves = getLeafProjects(outgoing.id);
-            const leaf = leaves.find(l => l.activeTaskId && (l.tasks || []).some(t => t.id === l.activeTaskId && !t.isCompleted)) || leaves[0];
-            const task = leaf ? (leaf.tasks || []).find(t => t.id === leaf.activeTaskId) : null;
-            if (task) task.lastParkedContext = { whereStopped: note, next60sAction: `Resume “${task.title}”`, parkedAt: new Date().toISOString() };
-            else outgoing.notes = `${outgoing.notes ? outgoing.notes + '\n' : ''}Breadcrumb (${getLocalFormattedDate()}): ${note}`;
+            const list = projectScope(outgoing.id).find(p => findTask(p.id, p.activeTaskId) && !findTask(p.id, p.activeTaskId).isCompleted)
+                || projectScope(outgoing.id).find(p => openTasksIn(p).length);
+            const task = list ? findTask(list.id, list.activeTaskId) || openTasksIn(list)[0] : null;
+            if (task) task.lastParkedContext = { whereStopped: note, next60sAction: '', parkedAt: new Date().toISOString() };
+            else outgoing.notes = `${outgoing.notes ? outgoing.notes + '\n' : ''}Where I left off (${getLocalFormattedDate()}): ${note}`;
         }
         outgoing.isParked = true;
         outgoing.slotRole = null;
     }
-    const role = pendingSwap.role;
-    pendingSwap = null;
     UI.closeModal('swap-modal');
     if (incoming) applyPromotion(incoming, role);
 }
@@ -1263,44 +1129,41 @@ function applyPromotion(incoming, role) {
     incoming.isParked = false;
     incoming.completedAt = null;
     incoming.slotRole = role;
-    const leaves = getLeafProjects(incoming.id);
-    appState.activeProjectId = (leaves[0] || incoming).id;
+    appState.activeProjectId = incoming.id;
     enforceProjectSlotLimits();
     saveStateLocally();
-    UI.toast(`“${incoming.title}” is now the ${role === 'headliner' ? 'Headliner' : 'Co-Pilot'} Sheet`, { tone: 'ok' });
-    renderApp();
+    UI.toast(`“${incoming.title}” is active again`, { tone: 'ok' });
+    TreeScopeEngine.switchProject(incoming.id);
+    if (currentMode === 'architect') switchView('plan'); else renderApp();
 }
 
 async function deleteProject(projectId) {
     const proj = findProject(projectId);
     if (!proj) return;
-    const count = getAllDescendants(projectId).length;
+    const st = projectStats(proj);
     const ok = await UI.confirmAction({
         title: `Delete “${proj.title}”?`,
-        body: `This removes the sheet${count ? `, its ${count} phases/tracks` : ''} and all their cuts from every synced device. Export a JSON backup first if you might want it back.`,
-        confirmLabel: 'Delete sheet',
+        body: `This removes the project and its ${st.total} task${st.total === 1 ? '' : 's'} from every synced device. Export a backup first if you might want it back.`,
+        confirmLabel: 'Delete project',
         tone: 'alert'
     });
     if (!ok) return;
-    const ids = new Set([projectId, ...getAllDescendants(projectId).map(d => d.id)]);
+    const ids = new Set(projectScope(projectId).map(d => d.id));
     if (isPlaying && ids.has(appState.activeTimerSession.projectId)) pauseTimer({});
     appState.projects = appState.projects.filter(p => !ids.has(p.id));
-    if (appState.projects.length === 0) {
-        const sample = createSampleState();
-        appState.projects = sample.projects;
-        appState.activeProjectId = sample.activeProjectId;
-    }
+    if (ids.has(appState.activeProjectId)) appState.activeProjectId = null;
+    TreeScopeEngine.activeProjectId = null;
     enforceProjectSlotLimits();
     saveStateLocally();
     renderApp();
 }
 
 // ============================================================================
-// 11. SHEET SETTINGS, AS-BUILT ARCHIVE & CYCLE
+// 11. PROJECT SETTINGS, SUMMARY & 30-DAY CHECK-IN
 // ============================================================================
 
-function openProjectSettingsModal() {
-    const root = getRootProject(getActiveProject());
+function openProjectSettingsModal(rootId) {
+    const root = findProject(rootId) || getRootProject(getActiveProject());
     if (!root) return;
     document.getElementById('settings-title').value = root.title || '';
     document.getElementById('settings-goal').value = root.goal || '';
@@ -1322,23 +1185,23 @@ function closeProjectSettingsModal(save) {
         root.deadline = document.getElementById('settings-deadline').value;
         root.notes = document.getElementById('settings-notes').value;
         saveStateLocally();
-        UI.toast('Sheet saved', { tone: 'ok' });
+        UI.toast('Project saved', { tone: 'ok' });
     }
     UI.closeModal('settings-modal');
     renderApp();
 }
 
-async function completeSheetFromSettings() {
+async function finishProjectFromSettings() {
     const root = findProject(document.getElementById('settings-modal').dataset.rootId);
     if (!root) return;
     closeProjectSettingsModal(true);
-    finishSheet(root.id);
+    finishProject(root.id);
 }
 
-async function finishSheet(rootId) {
+async function finishProject(rootId) {
     const p = findProject(rootId);
     if (!p) return;
-    const ok = await UI.confirmAction({ title: `File “${p.title}” as As-Built?`, body: 'The sheet leaves the bench and moves to the As-Built Archive with a debrief sheet. You can reopen it later.', confirmLabel: 'File as As-Built' });
+    const ok = await UI.confirmAction({ title: `Finish “${p.title}”?`, body: 'It moves to Finished with a short summary. You can reopen it later.', confirmLabel: 'Mark as finished' });
     if (ok) toggleCompleteProject(rootId);
 }
 
@@ -1350,10 +1213,11 @@ function toggleCompleteProject(projectId) {
         p.completedAt = new Date().toISOString();
         p.slotRole = null;
         p.isParked = false;
+        TreeScopeEngine.activeProjectId = null;
         enforceProjectSlotLimits();
         saveStateLocally();
         playSound('complete');
-        UI.stamp('AS-BUILT', p.title);
+        UI.stamp('FINISHED', p.title);
         renderApp();
         setTimeout(() => openProjectRetrospective(p.id), 900);
     } else {
@@ -1361,7 +1225,7 @@ function toggleCompleteProject(projectId) {
         p.isParked = true;
         enforceProjectSlotLimits();
         saveStateLocally();
-        UI.toast(`Reopened “${p.title}” into the Flat File`);
+        UI.toast(`“${p.title}” is back in Parked`);
         renderApp();
     }
 }
@@ -1391,13 +1255,13 @@ function openProjectRetrospective(projectId) {
     document.getElementById('asbuilt-cal').textContent = boxed.length ? Math.round(boxedActual / Math.max(1, boxed.reduce((a, r) => a + r.t.estimatedTime, 0)) * 100) + '%' : '—';
     document.getElementById('asbuilt-cuts').textContent = `${done}/${rows.length}`;
     document.getElementById('asbuilt-breakdown').innerHTML = rows.length === 0
-        ? `<p class="p-3 text-xs text-muted">No cuts recorded.</p>`
+        ? `<p class="p-3 text-xs text-muted">No tasks recorded.</p>`
         : rows.map(r => `
             <div class="history-row">
                 <span class="mono text-muted">${r.t.completionDate ? getLocalFormattedDate(new Date(r.t.completionDate)) : 'open'}</span>
                 <span class="mono history-dur">${formatTimeHuman(r.t.actualTime)}</span>
                 <span class="history-title truncate ${r.t.isCompleted ? '' : 'text-muted'}">${esc(r.t.title)}<span class="text-muted"> · ${esc(r.track)}</span></span>
-                ${r.t.isCompleted ? '<span class="mini-stamp">Tallied</span>' : '<span></span>'}
+                ${r.t.isCompleted ? '<span class="mini-stamp">Done</span>' : '<span></span>'}
             </div>`).join('');
     document.getElementById('asbuilt-notes').value = p.retrospectiveNotes || '';
     document.getElementById('asbuilt-reopen').classList.toggle('hidden', !p.completedAt);
@@ -1427,13 +1291,6 @@ function getSprintCycleInfo() {
     return { elapsedDays, totalDays, remainingDays: Math.max(0, totalDays - elapsedDays), progressPct: Math.min(100, Math.round(elapsedDays / totalDays * 100)) };
 }
 
-function updateSprintCycleUI() {
-    const info = getSprintCycleInfo();
-    document.getElementById('cycle-label').textContent = `Cycle day ${info.elapsedDays} / ${info.totalDays}`;
-    document.getElementById('cycle-left').textContent = `${info.remainingDays}d left`;
-    document.getElementById('cycle-fill').style.width = info.progressPct + '%';
-}
-
 function openSprintReviewModal() {
     const info = getSprintCycleInfo();
     document.getElementById('cycle-modal-status').textContent = `Day ${info.elapsedDays} of ${info.totalDays} · ${info.remainingDays} days left`;
@@ -1444,7 +1301,6 @@ function confirmSprintReset() {
     appState.sprintStartDate = new Date().toISOString();
     saveStateLocally();
     UI.closeModal('cycle-modal');
-    updateSprintCycleUI();
     UI.toast('Fresh 30-day cycle started', { tone: 'ok' });
 }
 
@@ -1468,14 +1324,14 @@ function submitScratchpadItem() {
     saveStateLocally();
     renderScratchpadList();
     renderScratchBadge();
-    UI.toast('Parked on the Scratch Sheet');
+    UI.toast('Saved to the Scratch Sheet');
 }
 
 function renderScratchpadList() {
     const list = document.getElementById('scratch-list');
     const items = appState.scratchpad || [];
     list.innerHTML = items.length === 0
-        ? `<p class="text-xs text-muted py-4 text-center">Nothing parked. Your head is clear.</p>`
+        ? `<p class="text-xs text-muted py-4 text-center">Nothing here yet. Your head is clear.</p>`
         : items.map(item => `
             <div class="row-line">
                 <div class="min-w-0">
@@ -1483,7 +1339,7 @@ function renderScratchpadList() {
                     <div class="mono text-[10px] text-muted">${formatRelativeTimeAgo(item.createdAt)}</div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                    <button class="btn btn-sm" onclick="convertScratchpadToTask('${item.id}')" title="Add to the current track">→ Cut</button>
+                    <button class="btn btn-sm" onclick="convertScratchpadToTask('${item.id}')" title="Add to the current project">Make a task</button>
                     <button class="btn-icon" onclick="deleteScratchpadItem('${item.id}')" aria-label="Discard"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
                 </div>
             </div>`).join('');
@@ -1500,8 +1356,9 @@ function renderScratchBadge() {
 function convertScratchpadToTask(itemId) {
     const item = appState.scratchpad.find(x => x.id === itemId);
     const p = getActiveProject();
-    if (!item || !p) return;
-    const task = makeTask(item.text, { notes: 'Captured on the Scratch Sheet' });
+    if (!item) return;
+    if (!p) { UI.toast('Start a project first, then turn this into a task.', { tone: 'warn' }); return; }
+    const task = makeTask(item.text);
     p.tasks.push(task);
     if (!p.activeTaskId) p.activeTaskId = task.id;
     appState.scratchpad = appState.scratchpad.filter(x => x.id !== itemId);
@@ -1523,9 +1380,9 @@ function deleteScratchpadItem(itemId) {
 // ============================================================================
 
 const STUDIO_ATMOSPHERES = [
-    { id: 'rain', name: 'Rainy Drafting Window', desc: 'Slate-blue dusk, rain on the glass, tungsten lamp' },
-    { id: 'blueprint', name: 'Late-Night Blueprint Table', desc: 'Cyanotype navy, faint isometric grid, cool spotlight' },
-    { id: 'dawn', name: 'Quiet Dawn Studio', desc: 'Warm sepia, soft morning light bar, no particles' }
+    { id: 'rain', name: 'Rainy Drafting Window', desc: 'Slate-blue dusk' },
+    { id: 'blueprint', name: 'Late-Night Blueprint Table', desc: 'Cyanotype navy' },
+    { id: 'dawn', name: 'Quiet Dawn Studio', desc: 'Warm sepia' }
 ];
 
 function isNightStudioOpen() {
@@ -1541,13 +1398,11 @@ function openNightStudio() {
     renderStudioControls();
     updateStudioClock();
     if (appState.activeTimerSession) appState.activeTimerSession.mode = 'studio';
-    Ambient.start(appState.ambientSound || 'off');
     safeCreateIcons();
 }
 
 function closeNightStudio() {
     document.getElementById('night-studio').classList.add('hidden');
-    Ambient.stop();
     renderApp();
 }
 
@@ -1559,8 +1414,7 @@ function toggleStudioDrawer() {
 function applyStudioAtmosphere() {
     const studio = document.getElementById('night-studio');
     STUDIO_ATMOSPHERES.forEach(a => studio.classList.toggle(`atm-${a.id}`, a.id === appState.studioAtmosphere));
-    studio.classList.toggle('glow-on', appState.breathingGlow !== false && !appState.reduceMotion);
-    studio.classList.toggle('reduce-motion', !!appState.reduceMotion);
+    studio.classList.toggle('glow-on', appState.breathingGlow !== false);
 }
 
 function setStudioAtmosphere(id) {
@@ -1577,38 +1431,24 @@ function setBreathingGlow(on) {
     updateDials();
 }
 
-function setReduceMotion(on) {
-    appState.reduceMotion = !!on;
-    saveStateLocally();
-    document.documentElement.classList.toggle('reduce-motion', appState.reduceMotion);
-    applyStudioAtmosphere();
-    updateDials();
-}
-
 function renderStudioControls() {
     const opts = document.getElementById('studio-atmos-options');
     if (opts) {
         opts.innerHTML = STUDIO_ATMOSPHERES.map(a => `
             <button class="studio-opt ${a.id === appState.studioAtmosphere ? 'is-active' : ''}" onclick="setStudioAtmosphere('${a.id}')">${a.name}<small>${a.desc}</small></button>`).join('');
     }
-    document.querySelectorAll('#studio-sound-seg [data-sound]').forEach(b => b.classList.toggle('is-active', b.dataset.sound === appState.ambientSound));
-    const vol = document.getElementById('ambient-volume');
-    if (vol) vol.value = appState.ambientVolume;
-    const lbl = document.getElementById('ambient-volume-label');
-    if (lbl) lbl.textContent = appState.ambientVolume + '%';
     const glow = document.getElementById('studio-glow-toggle');
     if (glow) glow.checked = appState.breathingGlow !== false;
-    const motion = document.getElementById('studio-motion-toggle');
-    if (motion) motion.checked = !!appState.reduceMotion;
 }
 
 function renderStudioContent() {
     if (!isNightStudioOpen()) return;
     const task = getActiveTask();
     const proj = getActiveProject();
-    document.getElementById('studio-title').textContent = task ? task.title : 'Pick a cut on the bench first';
-    document.getElementById('studio-track').textContent = proj ? trackPathLabel(proj) : '';
-    let line = 'Stay with this one cut.';
+    document.getElementById('studio-title').textContent = task ? task.title : 'No task yet';
+    document.getElementById('studio-track').textContent = proj ? getRootProject(proj).title : '';
+    document.getElementById('studio-start').innerHTML = startButtonHTML(task);
+    let line = 'Stay with this one task.';
     if (task) {
         const nextStep = (task.microSteps || []).find(s => !s.isCompleted);
         if (nextStep) line = `Next step · ${nextStep.title}`;
@@ -1701,6 +1541,7 @@ function onPopoverOpen(id) {
     if (id === 'theme-popover') renderThemeOptions();
     if (id === 'cloud-popover') renderCloudStatus();
     if (id === 'audio-popover') renderAudioControls();
+    if (id === 'plan-more') PlanView.renderMore();
 }
 
 // ============================================================================
@@ -1742,36 +1583,25 @@ function bindEnter(id, fn) {
 // 16. MASTER RENDER & STARTUP
 // ============================================================================
 
-// Keeps the Operator pointed at something real: a sheet that is on the bench,
-// and a pending cut on its current track when none is selected.
-function ensureBenchFocus() {
-    let active = getActiveProject();
-    let root = active ? getRootProject(active) : null;
-    if (!root || root.isParked || root.completedAt) {
-        if (isPlaying) return;
-        const fallback = getHeadlinerProject() || getCopilotProject();
-        if (!fallback) return;
-        appState.activeProjectId = fallback.id;
-        root = fallback;
-    }
-    const leaf = resolveCurrentLeaf(root);
-    const current = (leaf.tasks || []).find(t => t.id === leaf.activeTaskId);
-    if (!isPlaying && (!current || current.isCompleted)) {
-        const pending = (leaf.tasks || []).filter(t => !t.isCompleted);
-        const next = pending.find(t => t.isOnDeck) || pending[0];
-        leaf.activeTaskId = next ? next.id : null;
+// Keeps the Operator pointed at an active project and an open task.
+function ensureCurrentTask() {
+    if (isPlaying) return;
+    const root = getActiveRoot() || getHeadlinerProject() || getCopilotProject();
+    if (!root) return;
+    const list = resolveCurrentList(root);
+    const current = findTask(list.id, list.activeTaskId);
+    if (!current || current.isCompleted) {
+        const open = openTasksIn(list);
+        list.activeTaskId = (open.find(t => t.isOnDeck) || open[0] || {}).id || null;
     }
 }
 
 function renderApp() {
     enforceProjectSlotLimits();
-    ensureBenchFocus();
+    ensureCurrentTask();
     document.documentElement.setAttribute('data-theme', appState.theme);
-    document.documentElement.classList.toggle('reduce-motion', !!appState.reduceMotion);
     if (currentMode === 'operator') {
-        renderStudioGPS();
-        renderTasks();
-        renderStage();
+        renderOperator();
     } else {
         renderArchitectView();
     }
@@ -1783,16 +1613,17 @@ function renderApp() {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    applyLabels();
     document.querySelectorAll('[data-dial-svg]').forEach(buildDialSVG);
     document.documentElement.setAttribute('data-theme', appState.theme);
-    const d = new Date();
-    document.getElementById('title-block-date').textContent = `Sheet 01 · ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    document.getElementById('title-block-date').textContent = new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
     bindEnter('quick-add-input', handleAddTask);
     bindEnter('custom-step-input', addCustomMicroStep);
     bindEnter('scratch-input', submitScratchpadItem);
-    bindEnter('new-sheet-input', createNewProject);
     bindEnter('board-add-phase-input', () => TreeScopeEngine.addPhaseFromBar());
+    bindEnter('start-project', () => document.getElementById('start-task').focus());
+    bindEnter('start-task', submitStart);
     bindEnter('anchor-stopped', () => document.getElementById('anchor-next').focus());
     bindEnter('anchor-next', confirmAnchor);
     bindEnter('swap-breadcrumb', confirmSwap);
@@ -1816,7 +1647,6 @@ window.addEventListener('DOMContentLoaded', () => {
         if (!t) return;
         t.deadline = e.target.value;
         saveStateLocally();
-        renderTasks();
     });
 
     if (appState.meta && appState.meta._justMigrated) {
@@ -1829,9 +1659,10 @@ window.addEventListener('DOMContentLoaded', () => {
     renderAudioControls();
     CloudSync.init();
     enterOperatorMode();
+    if (!appState.welcomeSeen) openWelcome();
 
     setInterval(() => {
         updateStudioClock();
-        if (currentMode === 'operator' && !isPlaying) renderAnchor();
+        if (currentMode === 'operator' && !isPlaying) { renderLeftOff(); renderToday(); safeCreateIcons(); }
     }, 60000);
 });

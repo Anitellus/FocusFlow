@@ -9,7 +9,7 @@ const BlueprintEngine = {
         const text = `Act as a calm project architect helping me plan work in Sectioncut Tally, a single-task workbench built for ADHD-friendly execution.
 
 My project vision:
-[Paste your raw idea, brain dump, or North Star here]
+[Paste your raw idea, brain dump, or goal here]
 
 Reality check:
 - Weekly focus runway: [e.g. 90 min on weekdays, 3 h on weekends]
@@ -17,18 +17,18 @@ Reality check:
 - Friction points: [e.g. starting, perfectionism, getting lost in details]
 
 How Sectioncut Tally structures work:
-- Root Sheet (the project) → Phases → Component Tracks → Cuts (tasks) → micro-steps
-- Every cut gets a readiness tag:
-  ⚡ Ready Cut = small, clear, can start right now (ideally under 60 min)
-  🔍 20m Spike = unclear how to begin; a 20-minute box whose only goal is clarity
-  🐘 Boulder = too big to start; must be sliced into Ready Cuts first
-- Time boxes are optional. Open flow is the default.
+- Project → ${L.phases} → ${L.sections} → Tasks → small steps
+- Every task gets a readiness tag:
+  ${L.ready} = small, clear, can start right now (ideally under 60 min)
+  ${L.spike} = unclear how to begin; a 20-minute box whose only goal is clarity
+  ${L.boulder} = too big to start; must be split into smaller tasks first
+- Time limits are optional.
 
 Do NOT write the breakdown yet. First ask me 3–4 short diagnostic questions about:
 1. The bare-minimum deliverable (definition of done).
 2. Tools or methods I am committed to vs. still exploring.
-3. The biggest unknown that could cause paralysis (good Spike candidates).
-4. How many phases and tracks the plan really needs.
+3. The biggest unknown that could cause paralysis (good 🔍 candidates).
+4. How many ${L.phases.toLowerCase()} and ${L.sections.toLowerCase()} the plan really needs.
 
 Keep it conversational and brief.`;
         this.copyToClipboard(text, 'btn-copy-architect', 'Stage 1 copied');
@@ -38,26 +38,26 @@ Keep it conversational and brief.`;
     copyFormatterPrompt() {
         const text = `Format our agreed plan as a Sectioncut Tally Markdown blueprint, exactly in this shape:
 
-# Root Sheet Title [YYYY-MM-DD]
-Goal: One-sentence North Star outcome
+# Project Title [YYYY-MM-DD]
+Goal: One sentence on what finished looks like
 Context: Background, boundaries, scope limits
 
-## Phase Title [YYYY-MM-DD]
-Context: What this phase covers
+## ${L.phase} Title [YYYY-MM-DD]
+Context: What this part covers
 
-### Component Track Title
-- ⚡ Cut title (25m) [YYYY-MM-DD]
-  Acceptance notes or links on indented plain lines.
-  * Micro-step of 5 minutes or less
-  * Another micro-step
+### ${L.section} Title
+- ⚡ Task title (25m) [YYYY-MM-DD]
+  Notes on what done looks like, or links, on indented plain lines.
+  * Small step of 5 minutes or less
+  * Another small step
 - 🔍 Research the unknown (20m)
-- 🐘 Big piece that still needs slicing
+- 🐘 Big piece that still needs splitting
 
 Rules:
-1. Start every cut line with ⚡, 🔍 or 🐘.
-2. Durations in parentheses are optional: (25m), (1h 15m), (90s), (05:30) or ( ___m ) for open flow.
-3. Cuts live under ## phases or ### tracks. A phase may hold cuts directly when it has no tracks.
-4. Indented plain lines under a cut become its notes; indented * or - bullets become micro-steps.
+1. Start every task line with ⚡, 🔍 or 🐘.
+2. Durations in parentheses are optional: (25m), (1h 15m), (90s), (05:30) or ( ___m ) for no limit.
+3. Tasks live under ## or ### headings. A ## heading may hold tasks directly when it has no ### headings.
+4. Indented plain lines under a task become its notes; indented * or - bullets become small steps.
 5. Dates in [YYYY-MM-DD] are optional.
 Return only the Markdown.`;
         this.copyToClipboard(text, 'btn-copy-formatter', 'Stage 2 copied');
@@ -97,11 +97,12 @@ Return only the Markdown.`;
     },
 
     openModal() {
-        const active = getActiveProject();
+        const active = TreeScopeEngine.getActiveProjectObj();
+        this.nestInto = active ? active.id : null;
         const depth = active ? getProjectDepth(active.id) : 0;
         const sel = document.getElementById('blueprint-target');
-        sel.innerHTML = `<option value="root">New root sheet(s)</option>`
-            + (active && depth < 2 ? `<option value="nest">Inside “${esc(active.title)}” (${depth === 0 ? 'as phases' : 'as tracks'})</option>` : '');
+        sel.innerHTML = `<option value="root">A new project</option>`
+            + (active && depth < 2 ? `<option value="nest">Inside “${esc(active.title)}” (as ${(depth === 0 ? L.phases : L.sections).toLowerCase()})</option>` : '');
         document.getElementById('blueprint-input').value = '';
         this.showError('');
         UI.openModal('blueprint-modal');
@@ -121,7 +122,7 @@ Return only the Markdown.`;
     executeImport() {
         const raw = document.getElementById('blueprint-input').value.trim();
         const mode = document.getElementById('blueprint-target').value || 'root';
-        if (!raw) { this.showError('Paste a Markdown blueprint or JSON outline first.'); return; }
+        if (!raw) { this.showError('Paste your plan first.'); return; }
 
         const snapshot = JSON.stringify(appState.projects);
         let created = [];
@@ -134,34 +135,34 @@ Return only the Markdown.`;
         }
         if (created.length === 0) {
             appState.projects = JSON.parse(snapshot);
-            this.showError('Nothing recognisable found. Check that headings start with #, ## or ### and cuts with "- ".');
+            this.showError('No plan found in that text. Headings should start with #, ## or ### and tasks with "- ".');
             return;
         }
 
         enforceProjectSlotLimits();
         const roots = created.filter(p => !p.parentId);
         const filed = roots.filter(p => p.isParked);
-        const firstLive = created.find(p => p.tasks.length && !isInParkedSheet(p));
+        const firstLive = created.find(p => p.tasks.length && !isInParkedProject(p));
         if (firstLive) appState.activeProjectId = firstLive.id;
         const cuts = created.reduce((a, p) => a + p.tasks.length, 0);
         saveStateLocally();
         this.closeModal();
-        UI.toast(`Imported ${created.length} sheet/phase/track${created.length === 1 ? '' : 's'} and ${cuts} cuts`, { tone: 'ok', duration: 4000 });
-        if (filed.length) UI.toast(`${filed.map(f => `“${f.title}”`).join(', ')} filed in the Flat File: both bench slots are taken.`, { tone: 'warn', duration: 6000 });
+        UI.toast(`Imported ${cuts} task${cuts === 1 ? '' : 's'}`, { tone: 'ok', duration: 4000 });
+        if (filed.length) UI.toast(`${filed.map(f => `“${f.title}”`).join(', ')} parked, because you already have two active projects.`, { tone: 'warn', duration: 6000 });
         if (roots[0] && !roots[0].isParked) TreeScopeEngine.switchProject(roots[0].id);
         else if (firstLive) TreeScopeEngine.switchProject(getRootProject(firstLive).id);
-        if (currentMode === 'architect') renderApp(); else switchView('board');
+        switchView(roots.length && filed.length === roots.length ? 'parked' : 'plan');
     },
 
     // --- Markdown parser ------------------------------------------------------
     parseMarkdown(text, targetMode) {
         const lines = text.split(/\r?\n/);
-        const active = getActiveProject();
+        const active = findProject(this.nestInto);
         const baseParentId = (targetMode === 'nest' && active) ? active.id : null;
         const baseDepth = baseParentId ? getProjectDepth(baseParentId) + 1 : 0;
-        if (baseDepth > 2) throw new Error('That track is already at the deepest level.');
+        if (baseDepth > 2) throw new Error("That part of the plan can't be split further.");
 
-        // levels[d] = the container at absolute depth d (0 = root sheet, 1 = phase, 2 = track)
+        // levels[d] = the container at absolute depth d (0 = project, 1 = phase, 2 = section)
         const levels = [null, null, null];
         if (baseParentId) {
             let node = findProject(baseParentId);
@@ -176,7 +177,7 @@ Return only the Markdown.`;
             const { title, deadline } = this.extractTitleAndMeta(rest);
             const parent = absDepth === 0 ? null : (levels[absDepth - 1] || levels.slice(0, absDepth).reverse().find(Boolean) || null);
             if (absDepth > 0 && !parent) {
-                // A ## with no # above it: create an implicit root sheet.
+                // A ## with no # above it: create a project for it.
                 const implicit = this.createProject('Imported plan', null);
                 created.push(implicit);
                 levels[0] = implicit;
@@ -231,19 +232,19 @@ Return only the Markdown.`;
     // --- JSON parser (root → children → children, each with tasks) ---------------
     parseJSON(jsonText, targetMode) {
         const data = JSON.parse(jsonText);
-        const active = getActiveProject();
+        const active = findProject(this.nestInto);
         const baseParentId = (targetMode === 'nest' && active) ? active.id : null;
         const baseDepth = baseParentId ? getProjectDepth(baseParentId) + 1 : 0;
         const created = [];
         const build = (item, parentId, depth) => {
             if (!item || typeof item !== 'object') return;
-            if (depth > 2) throw new Error(`“${item.title || 'Item'}” is nested deeper than Sheet → Phase → Track.`);
+            if (depth > 2) throw new Error(`“${item.title || 'Item'}” is nested too deep. Use three levels at most.`);
             const proj = this.createProject(item.title || 'Imported plan', parentId, item.deadline, item.goal);
             if (item.notes || item.context) proj.notes = String(item.notes || item.context);
             created.push(proj);
             (Array.isArray(item.tasks) ? item.tasks : []).forEach(t => {
                 const meta = typeof t === 'string' ? this.extractTaskMeta(t) : null;
-                const title = meta ? meta.title : (t.title || 'Untitled cut');
+                const title = meta ? meta.title : (t.title || 'Untitled task');
                 const readiness = meta ? meta.readiness : (READINESS_IDS.includes(t.readiness) ? t.readiness : this.readinessFromText(String(t.title || '')).readiness);
                 const task = makeTask(meta ? title : this.readinessFromText(title).title, {
                     readiness,
@@ -264,7 +265,7 @@ Return only the Markdown.`;
     // --- Exporter ---------------------------------------------------------------
     exportCurrentWorkspaceToMarkdown() {
         const roots = allProjects().filter(p => !p.parentId);
-        if (!roots.length) { UI.toast('No sheets to export.'); return; }
+        if (!roots.length) { UI.toast('No projects to copy.'); return; }
         let md = '';
         roots.forEach(root => {
             md += `# ${root.title}${root.deadline ? ` [${root.deadline}]` : ''}\n`;
@@ -283,7 +284,7 @@ Return only the Markdown.`;
             });
             md += '\n---\n\n';
         });
-        this.copyToClipboard(md, 'btn-export-blueprint', 'Workspace copied as Markdown');
+        this.copyToClipboard(md, 'btn-export-blueprint', 'Projects copied as text');
     },
 
     serializeTasksToMarkdown(tasks) {
@@ -299,7 +300,7 @@ Return only the Markdown.`;
     },
 
     // --- Helpers ------------------------------------------------------------------
-    // New root sheets respect the strict 1 Headliner + 1 Co-Pilot rule.
+    // New projects fill a free active slot, or wait in Parked.
     createProject(title, parentId = null, deadline = '', goal = '') {
         let extra = {};
         if (!parentId) {
@@ -310,7 +311,7 @@ Return only the Markdown.`;
             else if (!hasCo && active.length < 2) extra = { slotRole: 'copilot' };
             else extra = { isParked: true };
         }
-        const proj = makeProject(title || 'Imported track', parentId, Object.assign({ deadline: deadline || '', goal: goal || '' }, extra));
+        const proj = makeProject(title || 'Imported plan', parentId, Object.assign({ deadline: deadline || '', goal: goal || '' }, extra));
         appState.projects.push(proj);
         return proj;
     },
@@ -347,7 +348,7 @@ Return only the Markdown.`;
         const du = content.match(/\(([^)]+)\)\s*$/) || content.match(/\(([^)]*(?:\d|_)[^)]*)\)/);
         if (du) { seconds = this.parseDurationToSeconds(du[1]); content = content.replace(du[0], '').trim(); }
         const title = content.replace(/^[-–—:]\s*/, '').replace(/\s*[-–—:]$/, '').trim();
-        return { title: title || 'Untitled cut', seconds, deadline, notes, readiness };
+        return { title: title || 'Untitled task', seconds, deadline, notes, readiness };
     },
 
     parseDurationToSeconds(raw) {
