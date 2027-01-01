@@ -1,6 +1,6 @@
 // ============================================================================
-// Sectioncut Tally | Horizons (js/calendar.js)
-// Calm schedule: due today, next 7 days, gentle recalibration and a month grid.
+// Sectioncut Tally | Calendar (js/calendar.js)
+// The second pane of Plan: due today, next 7 days, past dates and a month grid.
 // ============================================================================
 
 let calendarViewDate = new Date();
@@ -22,10 +22,10 @@ function syncCalendarProjectFilterUI() {
         appState.calendarSelectedProjectId = current;
     }
     sel.innerHTML = roots.map(r => `<option value="${r.id}" ${r.id === current ? 'selected' : ''}>${esc(r.title)}</option>`).join('')
-        + `<option value="ALL" ${current === 'ALL' ? 'selected' : ''}>All active sheets</option>`;
+        + `<option value="ALL" ${current === 'ALL' ? 'selected' : ''}>All active projects</option>`;
 }
 
-function isInParkedSheet(proj) {
+function isInParkedProject(proj) {
     const root = getRootProject(proj);
     return !root || root.isParked || !!root.completedAt;
 }
@@ -34,7 +34,7 @@ function collectCalendarItems() {
     const filterId = appState.calendarSelectedProjectId;
     const items = [];
     allProjects().forEach(p => {
-        if (isInParkedSheet(p)) return;
+        if (isInParkedProject(p)) return;
         const root = getRootProject(p);
         if (filterId && filterId !== 'ALL' && root.id !== filterId) return;
         if (p.deadline) items.push({ id: p.id, type: 'project', title: p.title, deadline: p.deadline, projectId: p.id, sheet: root.title, isCompleted: !!p.completedAt });
@@ -101,7 +101,7 @@ function renderTemporalHorizons() {
                     <button class="btn btn-ghost btn-sm" onclick="rescheduleItem('${i.type}', '${i.id}', '${i.projectId}', null)" title="Remove the date">Clear</button>
                 </div>
             </div>`).join('')
-        : `<p class="text-xs text-muted py-1">No past dates. Nothing to recalibrate.</p>`;
+        : `<p class="text-xs text-muted py-1">No past dates.</p>`;
 }
 
 function renderMonthlyGrid() {
@@ -136,28 +136,23 @@ function renderMonthlyGrid() {
 }
 
 function jumpToItem(type, id, projectId) {
-    let targetId = projectId;
     if (type === 'project') {
-        const leaves = getLeafProjects(id);
-        targetId = (leaves.find(l => (l.tasks || []).some(t => !t.isCompleted)) || leaves[0] || findProject(id) || {}).id;
+        const p = findProject(id);
+        if (!p) return;
+        TreeScopeEngine.activeProjectId = getRootProject(p).id;
+        const phase = getPhaseOf(p);
+        PlanView.phaseId = phase ? phase.id : null;
+        PlanView.setPane('tasks');
+        return;
     }
-    const p = findProject(targetId);
-    if (!p) return;
-    appState.activeProjectId = p.id;
-    if (type === 'task') {
-        p.activeTaskId = id;
-    } else if (!p.activeTaskId) {
-        const next = (p.tasks || []).find(t => !t.isCompleted);
-        p.activeTaskId = next ? next.id : null;
-    }
-    const root = getRootProject(p);
-    const phase = getPhaseOf(p);
-    if (root && phase) root.activePhaseId = phase.id;
-    saveStateLocally();
+    const t = findTask(projectId, id);
+    if (!t) return;
+    if (t.isCompleted) { UI.toast('That task is already done.'); return; }
+    activateTask(projectId, id);
     enterOperatorMode();
 }
 
-// Recalibration pushes a past-due date forward from TODAY, so "+1d" on a 10-day-old
+// Pushes a past-due date forward from TODAY, so "+1d" on a 10-day-old
 // item lands on tomorrow instead of staying overdue. Future dates move from themselves.
 function rescheduleItem(type, id, projectId, addDays) {
     const target = type === 'project' ? findProject(id) : findTask(projectId, id);
