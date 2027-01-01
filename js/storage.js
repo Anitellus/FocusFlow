@@ -533,7 +533,7 @@ function saveStateLocally(opts = {}) {
 function warnQuota() {
     if (Date.now() - lastQuotaWarning < 60000) return;
     lastQuotaWarning = Date.now();
-    if (typeof UI !== 'undefined') UI.toast('Local storage is full. Export a JSON backup and remove some progress photos.', { tone: 'alert', duration: 7000 });
+    if (typeof UI !== 'undefined') UI.toast('Local storage is full. Save a backup and remove some progress photos.', { tone: 'alert', duration: 7000 });
 }
 
 function getStorageFootprint() {
@@ -590,7 +590,7 @@ function exportDataJSON() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    UI.toast('Backup exported', { tone: 'ok' });
+    UI.toast('Backup saved', { tone: 'ok' });
 }
 
 function importDataJSON(event) {

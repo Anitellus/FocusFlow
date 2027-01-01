@@ -66,7 +66,7 @@ function enterOperatorMode() {
 function enterArchitectMode(view) {
     if (isPlaying) {
         const sec = pauseTimer({});
-        UI.toast(`Stopwatch paused for planning · ${formatDurationPrecise(sec)} logged`);
+        UI.toast(`${L.dial} paused for planning · ${formatDurationPrecise(sec)} logged`);
     }
     if (isNightStudioOpen()) closeNightStudio();
     if (currentMode !== 'architect') PlanView.followCurrentTask();
@@ -144,13 +144,13 @@ function updateDials() {
     let state = L.dialReady;
     if (!task) state = 'No task yet';
     else if (task.isCompleted) state = 'Done';
-    else if (isPlaying) state = over ? `${L.dialOver} +${Math.floor((actual - est) / 60)}m` : L.dialRunning;
+    else if (isPlaying) state = over ? `${Math.max(1, Math.floor((actual - est) / 60))} ${L.dialOver}` : L.dialRunning;
     else if (r === 'boulder') state = L.dialBoulder;
     else if (actual > 0) state = L.dialPaused;
 
     let box = L.openFlow;
-    if (task && r === 'boulder') box = L.sliceIt;
-    else if (est > 0) box = `${Math.round(est / 60)}m box`;
+    if (task && r === 'boulder') box = L.dialBoulderHint;
+    else if (est > 0) box = `${Math.round(est / 60)}-minute limit`;
 
     document.querySelectorAll('.dial').forEach(dial => {
         dial.classList.toggle('is-running', isPlaying);
@@ -371,7 +371,7 @@ function recoverTimerSession() {
     if (gap < 2 * 60 * 1000) {
         applyElapsed();
         beginTicking();
-        UI.toast('Stopwatch still running', { tone: 'ok' });
+        UI.toast(`${L.dial} still running`, { tone: 'ok' });
     } else {
         // The page was closed for a while: credit time up to the last heartbeat plus the
         // short allowance, then close the session.
@@ -546,9 +546,11 @@ function renderOperator() {
 }
 
 function startButtonHTML(task) {
+    const note = task && task.lastParkedContext;
+    const hasNote = !!note && !!(note.whereStopped || note.next60sAction);
     const [icon, text] = isPlaying ? ['pause', 'Pause']
         : getTaskReadiness(task) === 'boulder' ? ['scissors', L.sliceIt]
-        : ['play', task && task.actualTime > 0 ? 'Resume' : 'Start'];
+        : ['play', hasNote ? 'Pick up here' : task && task.actualTime > 0 ? 'Resume' : 'Start'];
     return `<i data-lucide="${icon}" class="w-5 h-5"></i> ${text}`;
 }
 
@@ -588,7 +590,7 @@ function renderLeftOff() {
     }
     const note = task && !isPlaying ? task.lastParkedContext : null;
     if (note && (note.whereStopped || note.next60sAction)) {
-        const text = [note.whereStopped, note.next60sAction ? `Next: ${note.next60sAction}` : ''].filter(Boolean).join(' · ');
+        const text = [note.whereStopped, note.next60sAction ? `Start again by: ${note.next60sAction}` : ''].filter(Boolean).join(' · ');
         html += `
             <div class="left-off" title="${esc(text)}">
                 <b>Where I left off</b><span class="left-off-text">${esc(text)}</span>
@@ -710,7 +712,7 @@ function renderProjectDetails(root) {
         <div class="progress-rule mt-2"><div class="progress-fill" style="width:${pct}%"></div></div>
         ${root.goal ? `<p class="text-xs text-ink2 mt-2"><b>${L.goal}:</b> ${esc(root.goal)}</p>` : ''}
         ${at ? `<p class="text-xs text-ink2 mt-1"><b>${L.phase} ${at} of ${phases.length}:</b> ${esc(current.title)}</p>` : ''}
-        ${last ? `<p class="text-xs text-ink2 mt-1"><b>Last time:</b> ${last}</p>` : ''}
+        ${last ? `<p class="text-xs text-ink2 mt-1"><b>Last session:</b> ${last}</p>` : '<p class="text-xs text-muted mt-1">New project</p>'}
         <div class="flex flex-wrap gap-2 mt-3">
             <button class="btn btn-sm" onclick="enterArchitectMode('plan')">Open the plan</button>
             <button class="btn btn-sm" onclick="openProjectSettingsModal('${root.id}')">Project settings</button>
@@ -966,7 +968,7 @@ function convertSlicerTargetToSpike() {
         t.readiness = 'spike';
         if (!t.estimatedTime) t.estimatedTime = 20 * 60;
         saveStateLocally();
-        UI.toast(`Now a ${L.spike}. The only goal is to find out how to begin.`, { tone: 'ok' });
+        UI.toast('Now a 20-minute explore. The only goal is to find out how to begin.', { tone: 'ok' });
     }
     closeTaskSlicerModal();
     renderApp();
@@ -1143,7 +1145,7 @@ async function deleteProject(projectId) {
     const st = projectStats(proj);
     const ok = await UI.confirmAction({
         title: `Delete “${proj.title}”?`,
-        body: `This removes the project and its ${st.total} task${st.total === 1 ? '' : 's'} from every synced device. Export a backup first if you might want it back.`,
+        body: `This removes the project and its ${st.total} task${st.total === 1 ? '' : 's'} from every synced device. Save a backup first if you might want it back.`,
         confirmLabel: 'Delete project',
         tone: 'alert'
     });
@@ -1505,7 +1507,7 @@ function renderCloudStatus() {
         synced: 'Synced',
         pending: 'Saving changes to the cloud…',
         offline: 'Offline',
-        rules: 'Cloud rules need an update',
+        rules: 'Sync needs setup',
         error: 'Sync paused',
         unavailable: 'Cloud unavailable on this load'
     };

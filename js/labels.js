@@ -7,54 +7,63 @@
 
 const L = {
     // The two screens
-    operator: 'Operator', operatorSub: 'Execute',
-    architect: 'Architect', architectSub: 'Plan & Slice',
+    operator: 'Operator', operatorSub: 'Do the work',
+    architect: 'Architect', architectSub: 'Plan the work',
 
     // Project structure
-    mainProject: 'Headliner Project',
-    sideProject: 'Co-Pilot Project',
+    mainProject: 'Main project',
+    sideProject: 'Co-pilot project',
     phase: 'Phase', phases: 'Phases',
-    section: 'Track', sections: 'Tracks',
+    section: 'Section', sections: 'Sections',
     goal: 'North Star',
 
     // Tasks
-    ready: '⚡ Ready Task', readyShort: '⚡ Ready',
-    spike: '🔍 20m Spike', spikeShort: '🔍 Spike',
-    boulder: '🐘 Boulder', boulderShort: '🐘 Boulder',
-    readiness: 'Readiness',
+    ready: '⚡ Ready', readyShort: '⚡ Ready',
+    spike: '🔍 Explore · 20 min', spikeShort: '🔍 Explore',
+    boulder: '🐘 Overwhelming', boulderShort: '🐘 Overwhelming',
+    readiness: 'Task size',
     sliceIt: 'Slice It',
-    steps: 'Tiny Starter Steps',
-    timeBox: 'Optional box (min)',
-    openFlow: 'Open flow',
-    taskNotes: 'Acceptance notes',
-    dueDate: 'Optional target date',
+    justExplore: 'Explore & Understand ~20 mins',
+    specifics: 'Specifics',
+    steps: 'Micro-steps',
+    timeBox: 'Time limit (optional)',
+    openFlow: 'No time limit',
+    taskNotes: 'What’s done look like?',
+    dueDate: 'Target date (optional)',
 
     // Stopwatch
-    dialReady: 'Ready on the bench',
+    dial: 'Drafting Dial',
+    dialReady: 'Ready when you are',
     dialRunning: 'In flow',
-    dialPaused: 'Paused · ready to resume',
-    dialOver: 'Bonus flow',
-    dialBoulder: 'Slice before starting',
+    dialPaused: 'Paused',
+    dialOver: 'min over',
+    dialBoulder: 'Slice before starting', dialBoulderHint: 'Click to slice',
 
     // Screens and tools
-    nightStudio: 'Night Studio',
-    atmosphere: 'Atmosphere',
+    nightStudio: 'Focus Room',
+    atmosphere: 'Background',
     glow: 'Breathing glow',
-    audioCues: 'Audio Cues',
-    importPlan: 'Import Blueprint',
-    projectSummary: 'As-Built Project',
-    pastDue: 'Gentle recalibration',
-    paceBreak: 'Pace boundary',
+    audioCues: 'Sounds',
+    importPlan: 'Import a plan',
+    projectSummary: 'Project summary',
+    pastDue: 'Recalibrate',
+    paceBreak: 'Break time',
+
+    horizons: 'Horizons',
+    saveSync: 'Save & sync',
+    strayThoughts: 'Stray Thoughts',
+    currentTask: 'Current task',
+    workOnThis: 'Work on this',
 
     // Progress
-    rhythm: 'Rolling Momentum Battery',
-    timeSpent: 'Total Time Tallied',
-    tasksDone: 'Tasks Completed',
-    calibration: 'Clock Calibration',
-    activityGrid: '30-Day Activity Grid',
-    dormant: 'Dormant Project Guardian',
-    history: 'Tally History',
-    outputLog: 'Output Log'
+    rhythm: 'This week’s rhythm',
+    timeSpent: 'Time spent',
+    tasksDone: 'Tasks done',
+    calibration: 'Time used vs. planned',
+    activityGrid: 'Last 30 days',
+    dormant: 'Waiting for you',
+    history: 'History',
+    outputLog: 'Results', numbers: 'Numbers', photos: 'Photos', toWorkOn: 'To work on'
 };
 
 function applyLabels(scope = document) {

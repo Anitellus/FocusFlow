@@ -17,8 +17,8 @@ Reality check:
 - Friction points: [e.g. starting, perfectionism, getting lost in details]
 
 How Sectioncut Tally structures work:
-- Project → ${L.phases} → ${L.sections} → Tasks → small steps
-- Every task gets a readiness tag:
+- Project → ${L.phases} → ${L.sections} → Tasks → ${L.steps.toLowerCase()}
+- Every task gets a size tag:
   ${L.ready} = small, clear, can start right now (ideally under 60 min)
   ${L.spike} = unclear how to begin; a 20-minute box whose only goal is clarity
   ${L.boulder} = too big to start; must be split into smaller tasks first
@@ -31,7 +31,7 @@ Do NOT write the breakdown yet. First ask me 3–4 short diagnostic questions ab
 4. How many ${L.phases.toLowerCase()} and ${L.sections.toLowerCase()} the plan really needs.
 
 Keep it conversational and brief.`;
-        this.copyToClipboard(text, 'btn-copy-architect', 'Stage 1 copied');
+        this.copyToClipboard(text, 'btn-copy-architect', 'Planning questions copied');
     },
 
     // Stage 2: formatter
@@ -60,7 +60,7 @@ Rules:
 4. Indented plain lines under a task become its notes; indented * or - bullets become small steps.
 5. Dates in [YYYY-MM-DD] are optional.
 Return only the Markdown.`;
-        this.copyToClipboard(text, 'btn-copy-formatter', 'Stage 2 copied');
+        this.copyToClipboard(text, 'btn-copy-formatter', 'Format request copied');
     },
 
     copyToClipboard(text, buttonId, successMessage) {
@@ -319,11 +319,11 @@ Return only the Markdown.`;
     readinessFromText(str) {
         let s = String(str || '').trim();
         let readiness = 'slice';
-        const m = s.match(/^(⚡|🔍|🐘|\[(?:ready|slice|cut|spike|boulder)\])\s*/i);
+        const m = s.match(/^(⚡|🔍|🐘|\[(?:ready|slice|cut|spike|explore|boulder|overwhelming)\])\s*/i);
         if (m) {
             const tag = m[1].toLowerCase();
-            if (tag === '🔍' || tag === '[spike]') readiness = 'spike';
-            else if (tag === '🐘' || tag === '[boulder]') readiness = 'boulder';
+            if (tag === '🔍' || tag === '[spike]' || tag === '[explore]') readiness = 'spike';
+            else if (tag === '🐘' || tag === '[boulder]' || tag === '[overwhelming]') readiness = 'boulder';
             s = s.slice(m[0].length);
         }
         return { readiness, title: s };

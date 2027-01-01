@@ -10,9 +10,9 @@ It is a personal, single-user web app. Everything saves on the device instantly;
 
 ## How it works
 
-* **Operator** is where you work: one task, one stopwatch, Start and Done. Next up, small steps, notes and project progress are in a closed **Details** drawer. "Where I left off" appears only when you left yourself a note.
+* **Operator** is where you work: one task, one stopwatch (the Drafting Dial), Start and Done. Next up, micro-steps, notes and project progress are in a closed **Details** drawer. "Where I left off" appears only when you left yourself a note.
 * **Architect** is where you plan, in three tabs:
-  * **Plan** shows one project and one phase at a time, with a Calendar beside it. The **More** menu holds the whole project tree, project settings, parking and finishing a project, and importing a plan.
+  * **Plan** shows one project and one phase at a time, with Horizons (the calendar) beside it. The **More** menu holds the whole project tree, project settings, parking and finishing a project, and importing a plan.
   * **Parked & Finished** holds projects you set aside or completed.
   * **Progress** shows your weekly rhythm, time and finished tasks. History and results are under More detail.
 
@@ -37,7 +37,7 @@ A three-screen welcome opens on the first visit, and again from the **?** button
 A static, client-side app (GitHub Pages friendly).
 
 ```text
-index.html          Header, Operator, Architect, Night Studio, dialogs
+index.html          Header, Operator, Architect, Focus Room, dialogs
 css/style.css       Colour tokens and the three themes
 js/labels.js        Names shown in the app, in one place
 js/ui.js            Notices, confirm/choice dialogs, popovers, the Done stamp
@@ -61,8 +61,8 @@ External scripts: Tailwind CDN (layout utilities only; every colour maps to a CS
 * **Cloud document:** `users/{uid}/sectioncut_tally/workspace` in Firestore, private to the signed-in account.
 * **Sync rules:** each push carries a revision number. A newer copy from another device is applied automatically, but never while you are typing or in an open form (it waits until you finish). A running timer on this device is never overwritten. If this device and the cloud both changed since the last sync, you choose which copy to keep and the other is saved on the device as `sectioncut_tally_v1_before_sync`.
 * **Live session:** while a clock runs, other devices show “In flow on your phone since 14:02”.
-* **Backups:** *Local & Cloud → Export JSON* downloads `sectioncut-tally-backup-YYYY-MM-DD.json`. *Import JSON* accepts both Sectioncut Tally and FocusFlow (v11) backups and runs them through the same migration.
-* Firestore documents are limited to 1 MB. Progress photos are compressed to 400×400 JPEG; the Local & Cloud drawer shows your footprint.
+* **Backups:** *Save & sync → Save a backup* downloads `sectioncut-tally-backup-YYYY-MM-DD.json`. *Restore a backup* accepts both Sectioncut Tally and FocusFlow (v11) backups and runs them through the same migration.
+* Firestore documents are limited to 1 MB. Progress photos are compressed to 400×400 JPEG; the Save & sync drawer shows your footprint.
 
 ### Migration from FocusFlow
 
@@ -106,14 +106,14 @@ service cloud.firestore {
 }
 ```
 
-If the rules are not updated, the Local & Cloud drawer shows **Cloud rules need an update** and work continues to save on the device.
+If the rules are not updated, the Save & sync drawer shows **Sync needs setup** and work continues to save on the device.
 
 ---
 
-## Blueprint import
+## Importing a plan
 
-1. *Architect → Plan → More → Import Blueprint → Copy Stage 1* and paste it into your AI chat. Answer its questions.
-2. *Copy Stage 2* to get a Markdown blueprint back:
+1. *Architect → Plan → More → Import a plan → Step 1: copy planning questions* and paste it into your AI chat. Answer its questions.
+2. *Step 2: copy format request* to get the plan back as Markdown:
 
 ```markdown
 # Backyard Deck [2027-04-01]

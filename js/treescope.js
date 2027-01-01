@@ -251,10 +251,10 @@ const TreeScopeEngine = {
                     <div class="ts-tile">
                         <div class="ts-tile-header" style="cursor:default">
                             <div class="min-w-0"><div class="ts-phase-title">${esc(root.title)}</div></div>
-                            <span class="ts-count">${root.tasks.length} tasks</span>
+                            <span class="ts-count">${root.tasks.length} task${root.tasks.length === 1 ? "" : "s"}</span>
                         </div>
                         <div class="ts-tile-body">
-                            <p class="text-xs text-muted">One simple list so far. Add a ${L.phase.toLowerCase()} above to split it up.</p>
+                            <p class="text-xs text-muted">Single-track sheet. Add a ${L.phase.toLowerCase()} above to split it up.</p>
                             ${this.taskListHTML(root.tasks, root.id)}
                             ${this.adderHTML(root.id)}
                         </div>
@@ -409,11 +409,11 @@ const TreeScopeEngine = {
                         <span class="ts-caret ${open ? '' : 'is-closed'}" style="${hasDetail ? '' : 'visibility:hidden'}">▼</span>
                         <span class="ts-task-title ${t.isCompleted ? 'is-done' : ''}" title="${esc(t.title)}">${icon} ${esc(t.title)}</span>
                         <span class="flex items-center gap-1 ml-auto shrink-0">
-                            ${isDial ? '<span class="tag tag-slice">Current</span>' : ''}
+                            ${isDial ? `<span class="tag tag-slice">${L.currentTask}</span>` : ''}
                             ${!t.isCompleted ? `
                                 <button class="ts-mini-btn ${t.isOnDeck ? 'is-pinned' : ''}" onclick="toggleTaskOnDeck('${containerId}', '${t.id}', event)" title="${t.isOnDeck ? 'Remove from Next up' : 'Add to Next up'}">★</button>
                                 <button class="ts-mini-btn" onclick="event.stopPropagation(); openTaskSlicerModal('${containerId}', '${t.id}')" title="${L.sliceIt}">✂</button>
-                                <button class="ts-mini-btn" onclick="TreeScopeEngine.focusTask('${containerId}', '${t.id}', event)" title="Work on this">▶</button>
+                                <button class="ts-mini-btn" onclick="TreeScopeEngine.focusTask('${containerId}', '${t.id}', event)" title="${L.workOnThis}">▶</button>
                             ` : '<span class="mini-stamp">Done</span>'}
                         </span>
                     </div>

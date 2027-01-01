@@ -162,7 +162,7 @@ const Ledger = {
                                     <div class="text-sm font-semibold text-ink truncate">${esc(d.root.title)}</div>
                                     <div class="text-xs text-ochre">${d.days} days since you worked on it</div>
                                 </div>
-                                <button class="btn btn-sm" onclick="switchToProject('${d.root.id}'); enterOperatorMode();">Return to it</button>
+                                <button class="btn btn-sm" onclick="switchToProject('${d.root.id}'); enterOperatorMode();">${L.toWorkOn}</button>
                             </div>`).join('')}
                 </section>
             </div>
@@ -222,7 +222,7 @@ const Ledger = {
         let body = '';
         if (type === 'metrics') body = this.metricsHTML(p);
         else if (type === 'gallery') body = this.galleryHTML(p);
-        else body = `<p class="text-xs text-ink2 py-6 text-center">This project only counts finished tasks. Pick Snapshots to record numbers, or Gallery to add progress photos.</p>`;
+        else body = `<p class="text-xs text-ink2 py-6 text-center">This project only counts finished tasks. Pick ${L.numbers} to record amounts, or ${L.photos} to add progress photos.</p>`;
 
         mount.innerHTML = `
             <section class="sheet p-4 space-y-4">
@@ -235,7 +235,7 @@ const Ledger = {
                         <select class="field field-sm" onchange="Ledger.switchOutputProject(this.value)" aria-label="Project">
                             ${roots.map(r => `<option value="${r.id}" ${r.id === p.id ? 'selected' : ''}>${esc(r.title)}${r.completedAt ? ' (finished)' : r.isParked ? ' (parked)' : ''}</option>`).join('')}
                         </select>
-                        <div class="seg">${tab('metrics', 'Snapshots')}${tab('gallery', 'Gallery')}${tab('binary', 'Tasks only')}</div>
+                        <div class="seg">${tab('metrics', L.numbers)}${tab('gallery', L.photos)}${tab('binary', 'Tasks only')}</div>
                     </div>
                 </div>
                 ${body}
@@ -252,11 +252,11 @@ const Ledger = {
         const entries = p.progression.entries || [];
         return `
             <div class="space-y-2">
-                <div class="label-mono">Tracked variables</div>
+                <div class="label-mono">What you count</div>
                 <div class="flex flex-wrap gap-2 items-center">
-                    ${metrics.map((m, i) => `<span class="chip">${esc(m)}<button class="chip-x" title="Remove variable" onclick="Ledger.removeVariable(${i})">×</button></span>`).join('')}
+                    ${metrics.map((m, i) => `<span class="chip">${esc(m)}<button class="chip-x" title="Stop counting this" onclick="Ledger.removeVariable(${i})">×</button></span>`).join('')}
                     <span class="inline-flex gap-1.5">
-                        <input id="ledger-var-input" class="field field-sm" placeholder="New variable, e.g. Boards cut" maxlength="60">
+                        <input id="ledger-var-input" class="field field-sm" placeholder="e.g. Boards cut" maxlength="60">
                         <button class="btn btn-sm" onclick="Ledger.addVariable()">Add</button>
                     </span>
                 </div>
@@ -266,16 +266,16 @@ const Ledger = {
                 <select id="ledger-entry-metric" class="field field-sm">${metrics.map(m => `<option>${esc(m)}</option>`).join('')}</select>
                 <input id="ledger-entry-value" type="number" step="any" class="field field-sm mono" placeholder="Value">
                 <input id="ledger-entry-notes" class="field field-sm" placeholder="Note (optional)" maxlength="140">
-                <button class="btn btn-ink btn-sm" onclick="Ledger.saveEntry()">Record snapshot</button>
+                <button class="btn btn-ink btn-sm" onclick="Ledger.saveEntry()">Record number</button>
                 <p id="ledger-entry-error" class="text-xs text-alert sm:col-span-4 hidden"></p>
             </div>` : ''}
             <div class="ledger-history max-h-72">
-                ${entries.length === 0 ? `<p class="p-4 text-xs text-muted text-center">No snapshots recorded yet.</p>` : entries.slice().reverse().map(e => `
+                ${entries.length === 0 ? `<p class="p-4 text-xs text-muted text-center">No numbers recorded yet.</p>` : entries.slice().reverse().map(e => `
                     <div class="history-row">
                         <span class="mono text-muted">${esc(e.date)}</span>
                         <span class="mono history-dur text-ink">${esc(e.value)}</span>
                         <span class="history-title truncate">${esc(e.metric)}${e.notes ? `<span class="text-muted"> · ${esc(e.notes)}</span>` : ''}</span>
-                        <button class="btn-icon btn-ghost" title="Delete snapshot" onclick="Ledger.deleteEntry('${e.id}')"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                        <button class="btn-icon btn-ghost" title="Delete number" onclick="Ledger.deleteEntry('${e.id}')"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
                     </div>`).join('')}
             </div>`;
     },
@@ -286,12 +286,12 @@ const Ledger = {
             <div class="recessed p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input id="ledger-art-title" class="field field-sm" placeholder="Title, e.g. Ledger board fit-up" maxlength="80">
                 <input id="ledger-art-file" type="file" accept="image/*" class="field field-sm">
-                <button class="btn btn-ink btn-sm" onclick="Ledger.uploadGalleryItem()">Compress &amp; add</button>
+                <button class="btn btn-ink btn-sm" onclick="Ledger.uploadGalleryItem()">Add photo</button>
                 <textarea id="ledger-art-notes" rows="2" class="field field-sm sm:col-span-3" placeholder="Notes, critique, lessons…"></textarea>
                 <p id="ledger-art-error" class="text-xs text-alert sm:col-span-3 hidden"></p>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                ${gallery.length === 0 ? `<p class="sm:col-span-2 p-4 text-xs text-muted text-center">No reference photos yet. Images are compressed to 400×400 JPEG.</p>` : gallery.slice().reverse().map(g => `
+                ${gallery.length === 0 ? `<p class="sm:col-span-2 p-4 text-xs text-muted text-center">No photos yet.</p>` : gallery.slice().reverse().map(g => `
                     <figure class="gallery-card">
                         <img src="${esc(g.imageUrl)}" alt="${esc(g.title)}">
                         <figcaption class="min-w-0 flex-1">
@@ -328,7 +328,7 @@ const Ledger = {
         saveStateLocally();
         this.renderOutputLog();
         safeCreateIcons();
-        UI.toast(`Removed variable “${name}”. Its snapshots stay in the log.`);
+        UI.toast(`Stopped counting “${name}”. Its numbers stay in Results.`);
     },
 
     saveEntry() {
@@ -338,7 +338,7 @@ const Ledger = {
         const err = document.getElementById('ledger-entry-error');
         const value = parseFloat(raw);
         if (raw === '' || isNaN(value)) {
-            if (err) { err.textContent = 'Enter a number for the snapshot value.'; err.classList.remove('hidden'); }
+            if (err) { err.textContent = 'Enter a number to record.'; err.classList.remove('hidden'); }
             return;
         }
         const p = this.getOutputProject();

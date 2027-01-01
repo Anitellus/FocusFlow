@@ -190,7 +190,7 @@ const PlanView = {
                     ${kind !== 'slice' ? readinessTagHTML(t, true) : ''}
                     ${active ? `
                         <button class="btn-icon pin-btn ${t.isOnDeck ? 'is-pinned' : ''}" onclick="toggleTaskOnDeck('${node.id}', '${t.id}', event)" title="${t.isOnDeck ? 'Remove from Next up' : 'Add to Next up'}" aria-label="${t.isOnDeck ? 'Remove from Next up' : 'Add to Next up'}" aria-pressed="${t.isOnDeck}">★</button>
-                        <button class="btn btn-sm" onclick="TreeScopeEngine.focusTask('${node.id}', '${t.id}')">${current && current.id === t.id ? 'Current task' : 'Work on this'}</button>` : ''}
+                        <button class="btn btn-sm" onclick="TreeScopeEngine.focusTask('${node.id}', '${t.id}')">${current && current.id === t.id ? L.currentTask : L.workOnThis}</button>` : ''}
                 </div>
                 ${isOpen ? this.taskEditorHTML(node, t) : ''}
             </div>`;
@@ -340,15 +340,15 @@ const PlanView = {
             ${this.wholeTree && this.pane === 'tasks' ? `
                 <label class="menu-field"><span>Show</span>
                     <select class="field field-sm" onchange="${T}.applyDepthFilter(this.value)">
-                        ${[['1', `${L.phases} only`], ['2', `+ ${L.sections}`], ['3', '+ Tasks'], ['4', '+ Notes and steps']].map(([v, n]) => `<option value="${v}" ${TreeScopeEngine.currentDepth === v ? 'selected' : ''}>${n}</option>`).join('')}
+                        ${[['1', L.phases], ['2', L.sections], ['3', 'Tasks'], ['4', 'Micro-Steps']].map(([v, n]) => `<option value="${v}" ${TreeScopeEngine.currentDepth === v ? 'selected' : ''}>${n}</option>`).join('')}
                     </select></label>
-                ${item('columns-3', TreeScopeEngine.isFitScreen ? 'Scroll sideways' : 'Fit columns to screen', `${T}.toggleFitScreen()`)}
-                ${item('rows-3', 'Stack columns in pairs', `${T}.autoStackColumns()`)}
-                ${item('columns-2', `One column per ${L.phase.toLowerCase()}`, `${T}.resetLayout()`)}
-                ${item(TreeScopeEngine.isFullscreen ? 'minimize-2' : 'maximize-2', TreeScopeEngine.isFullscreen ? 'Exit full screen' : 'Full screen', `${T}.toggleFullscreen()`)}` : ''}
+                ${item('columns-3', TreeScopeEngine.isFitScreen ? 'Scroll sideways' : 'Fit2Screen', `${T}.toggleFitScreen()`)}
+                ${item('rows-3', 'Stack columns', `${T}.autoStackColumns()`)}
+                ${item('columns-2', 'One column each', `${T}.resetLayout()`)}
+                ${item(TreeScopeEngine.isFullscreen ? 'minimize-2' : 'maximize-2', TreeScopeEngine.isFullscreen ? 'Exit fullscreen' : 'Fullscreen', `${T}.toggleFullscreen()`)}` : ''}
             <div class="label-mono menu-head">This project</div>
             ${item('settings-2', 'Project settings', `openProjectSettingsModal('${root.id}')`)}
-            ${active && getHeadlinerProject() && getCopilotProject() ? item('arrow-left-right', 'Swap the two active projects', 'swapSlotRoles()') : ''}
+            ${active && getHeadlinerProject() && getCopilotProject() ? item('arrow-left-right', 'Swap main and co-pilot', 'swapSlotRoles()') : ''}
             ${active ? item('archive', 'Park this project', `parkRootProject('${root.id}')`) : ''}
             ${active ? item('check-check', 'Mark project finished', `finishProject('${root.id}')`) : ''}
             ${root.isParked ? item('undo-2', 'Bring back this project', `bringBackProject('${root.id}')`) : ''}` : ''}
